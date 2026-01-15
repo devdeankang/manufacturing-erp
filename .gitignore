@@ -1,0 +1,79 @@
+############################
+# Visual Studio / Rider
+############################
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+############################
+# Build results
+############################
+**/bin/
+**/obj/
+
+############################
+# .NET Core / ASP.NET
+############################
+*.dll
+*.exe
+*.pdb
+*.cache
+
+############################
+# NuGet
+############################
+*.nupkg
+*.snupkg
+.nuget/
+
+############################
+# Logs
+############################
+*.log
+
+############################
+# OS files
+############################
+.DS_Store
+Thumbs.db
+ehthumbs.db
+
+############################
+# Environment / Secrets
+############################
+.env
+.env.*
+secrets.json
+appsettings.Development.json
+appsettings.Production.json
+
+############################
+# Web / Frontend (future)
+############################
+node_modules/
+dist/
+build/
+.vite/
+.next/
+out/
+
+############################
+# Publish / Output
+############################
+publish/
+artifacts/
+
+############################
+# Test
+############################
+TestResults/
+
+############################
+# Temporary files
+############################
+*.tmp
+*.temp
+*.bak
