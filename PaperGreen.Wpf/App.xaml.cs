@@ -1,4 +1,6 @@
-﻿using System.Windows;
+﻿using System.Net;
+using System.Net.Http;
+using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using PaperGreen.Domain.Interfaces;
@@ -15,9 +17,21 @@ public partial class App : Application
         AppHost = Host.CreateDefaultBuilder()
             .ConfigureServices((context, services) =>
             {
-                // HttpClient 등록
-                services.AddHttpClient();
-                services.AddTransient<IECountClient, ECountClient>();
+                services.AddSingleton(new CookieContainer());
+
+                services.AddHttpClient<IECountClient, ECountClient>()
+                    .ConfigurePrimaryHttpMessageHandler(sp =>
+                    {
+                        var cookieContainer = sp.GetRequiredService<CookieContainer>();
+
+                        return new HttpClientHandler
+                        {
+                            UseCookies = true,
+                            CookieContainer = cookieContainer,
+                            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+                        };
+                    });
+
                 services.AddTransient<MainWindow>();
             }).Build();
     }
@@ -28,6 +42,7 @@ public partial class App : Application
 
         var mainWindow = AppHost.Services.GetRequiredService<MainWindow>();
         mainWindow.Show();
+
         base.OnStartup(e);
     }
 

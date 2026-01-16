@@ -1,4 +1,6 @@
 ﻿using PaperGreen.Domain.Interfaces;
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 
@@ -7,11 +9,13 @@ namespace PaperGreen.Wpf;
 public partial class MainWindow : Window
 {
     private readonly IECountClient _ecount;
+    private readonly CookieContainer _cookieContainer;
 
-    public MainWindow(IECountClient ecount)
+    public MainWindow(IECountClient ecount, CookieContainer cookieContainer)
     {
         InitializeComponent();
         _ecount = ecount;
+        _cookieContainer = cookieContainer;
     }
 
     private async void BtnLogin_Click(object sender, RoutedEventArgs e)
@@ -120,5 +124,44 @@ public partial class MainWindow : Window
         }
 
         return null;
+    }
+
+    private void BtnCookie_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("[Cookie Dump]");
+
+            DumpCookies(sb, new Uri("https://sboapi.ecount.com/"));
+            DumpCookies(sb, new Uri("https://ecount.com/"));
+
+            var zone = (TbZone.Text ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(zone))
+            {
+                DumpCookies(sb, new Uri($"https://sboapi{zone}.ecount.com/"));
+            }
+
+            TbResult.Text = sb.ToString();
+        }
+        catch (Exception ex)
+        {
+            TbResult.Text = ex.ToString();
+        }
+    }
+
+    private void DumpCookies(StringBuilder sb, Uri uri)
+    {
+        var cookies = _cookieContainer.GetCookies(uri);
+
+        sb.AppendLine($"- URI: {uri}");
+        sb.AppendLine($"  Count: {cookies.Count}");
+
+        foreach (Cookie c in cookies)
+        {
+            sb.AppendLine($"  {c.Name}={c.Value}; Domain={c.Domain}; Path={c.Path}; Expires={c.Expires}");
+        }
+
+        sb.AppendLine();
     }
 }
