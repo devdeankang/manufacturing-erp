@@ -10,6 +10,7 @@ public partial class MainWindow : Window
 {
     private readonly IECountClient _ecount;
     private readonly CookieContainer _cookieContainer;
+    private string? _lastSessionId;
 
     public MainWindow(IECountClient ecount, CookieContainer cookieContainer)
     {
@@ -37,6 +38,7 @@ public partial class MainWindow : Window
 
             var raw = await _ecount.LoginRawAsync(companyNo, userId, apiCertKey, zone);
             TbResult.Text = raw;
+            _lastSessionId = TryExtractSessionIdFromLoginRaw(raw);
         }
         catch (Exception ex)
         {
@@ -164,4 +166,61 @@ public partial class MainWindow : Window
 
         sb.AppendLine();
     }
+
+    private static string? TryExtractSessionIdFromLoginRaw(string raw)
+    {
+        const string marker = "[Response Body]";
+        var markerIndex = raw.IndexOf(marker, StringComparison.Ordinal);
+        if (markerIndex < 0) return null;
+
+        var json = raw.Substring(markerIndex + marker.Length).Trim();
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+
+            if (doc.RootElement.TryGetProperty("Data", out var data) &&
+                data.TryGetProperty("Datas", out var datas) &&
+                datas.TryGetProperty("SESSION_ID", out var sessionIdEl))
+            {
+                return sessionIdEl.GetString();
+            }
+
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async void BtnProductList_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            TbResult.Text = "품목조회 요청 중..";
+
+            var zone = TbZone.Text.Trim();
+
+            if (string.IsNullOrWhiteSpace(_lastSessionId))
+            {
+                TbResult.Text = "SESSION_ID가 없습니다. 먼저 로그인 테스트를 실행하세요.";
+                return;
+            }
+                        
+            var raw = await _ecount.GetBasicProductsListRawAsync(
+                zone: zone,
+                sessionId: _lastSessionId,
+                prodCd: "00027", // 테스트용 : PROD_CD: "00027" / 160g 옆지 원단
+                prodType: "0"
+            );
+
+            TbResult.Text = raw;
+        }
+        catch (Exception ex)
+        {
+            TbResult.Text = ex.ToString();
+        }
+    }
+
 }

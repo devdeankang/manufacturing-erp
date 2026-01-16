@@ -16,4 +16,14 @@ public interface IECountClient
         string apiCertKey,
         string zone,
         string lanType = "ko-KR");
+
+    Task<string> GetBasicProductsListRawAsync(
+        string zone,
+        string sessionId,
+        string? prodCd = null,
+        string? prodType = null,
+        string? commaFlag = null,
+        string? fromProdCd = null,
+        string? toProdCd = null
+);
 }
