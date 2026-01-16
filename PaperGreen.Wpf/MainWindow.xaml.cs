@@ -1,0 +1,124 @@
+﻿using PaperGreen.Domain.Interfaces;
+using System.Text.Json;
+using System.Windows;
+
+namespace PaperGreen.Wpf;
+
+public partial class MainWindow : Window
+{
+    private readonly IECountClient _ecount;
+
+    public MainWindow(IECountClient ecount)
+    {
+        InitializeComponent();
+        _ecount = ecount;
+    }
+
+    private async void BtnLogin_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            TbResult.Text = "요청 중..";
+
+            var companyNo = TbCompany.Text.Trim();
+            var userId = TbUserId.Text.Trim();
+            var apiCertKey = TbApiCertKey.Text.Trim();
+            var zone = TbZone.Text.Trim();
+
+            if (string.IsNullOrWhiteSpace(zone))
+            {
+                TbResult.Text = "ZONE이 비어있음. 먼저 'ZONE 조회'를 실행하세요.";
+                return;
+            }
+
+            var raw = await _ecount.LoginRawAsync(companyNo, userId, apiCertKey, zone);
+            TbResult.Text = raw;
+        }
+        catch (Exception ex)
+        {
+            TbResult.Text = ex.ToString();
+        }
+    }
+
+    private async void BtnZone_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            TbResult.Text = "ZONE 조회 중..";
+
+            var companyNo = TbCompany.Text.Trim();
+            if (string.IsNullOrWhiteSpace(companyNo))
+            {
+                TbResult.Text = "회사코드(COM_CODE)를 먼저 입력";
+                return;
+            }
+
+            var raw = await _ecount.GetZoneRawAsync(companyNo);
+            TbResult.Text = raw;
+
+            var zone = TryExtractZoneFromRaw(raw);
+            if (!string.IsNullOrWhiteSpace(zone))
+                TbZone.Text = zone;
+        }
+        catch (Exception ex)
+        {
+            TbResult.Text = ex.ToString();
+        }
+    }
+
+    // raw 로그에서 JSON 시작점부터 파싱 시도
+    private static string? TryExtractZoneFromRaw(string raw)
+    {
+        const string marker = "[Response Body]";
+        var markerIndex = raw.IndexOf(marker, StringComparison.Ordinal);
+        if (markerIndex < 0) return null;
+                
+        var jsonStart = markerIndex + marker.Length;
+        var json = raw.Substring(jsonStart).Trim();
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+
+            if (doc.RootElement.TryGetProperty("Data", out var data) &&
+                data.TryGetProperty("ZONE", out var zoneEl))
+            {
+                return zoneEl.GetString();
+            }
+                        
+            if (doc.RootElement.TryGetProperty("ZONE", out var zoneEl2))
+                return zoneEl2.GetString();
+
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? FindZoneProperty(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in element.EnumerateObject())
+            {
+                if (string.Equals(p.Name, "ZONE", StringComparison.OrdinalIgnoreCase))
+                    return p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString();
+
+                var nested = FindZoneProperty(p.Value);
+                if (!string.IsNullOrWhiteSpace(nested)) return nested;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                var nested = FindZoneProperty(item);
+                if (!string.IsNullOrWhiteSpace(nested)) return nested;
+            }
+        }
+
+        return null;
+    }
+}
