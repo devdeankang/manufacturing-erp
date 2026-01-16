@@ -92,4 +92,32 @@ public class ECountClient : IECountClient
         foreach (var h in headers)
             sb.AppendLine($"{h.Key}: {string.Join(", ", h.Value)}");
     }
+
+    public async Task<string> GetBasicProductsListRawAsync(
+        string zone,
+        string sessionId,
+        string? prodCd = null,
+        string? prodType = null,
+        string? commaFlag = null,
+        string? fromProdCd = null,
+        string? toProdCd = null)
+    {
+        zone = (zone ?? "").Trim();
+        sessionId = (sessionId ?? "").Trim();
+
+        // SESSION_ID : query string
+        var url =
+            $"https://sboapi{zone}.ecount.com/OAPI/V2/InventoryBasic/GetBasicProductsList" +
+            $"?SESSION_ID={Uri.EscapeDataString(sessionId)}";
+
+        var body = new Dictionary<string, object?>();
+
+        if (!string.IsNullOrWhiteSpace(prodCd)) body["PROD_CD"] = prodCd.Trim();
+        if (!string.IsNullOrWhiteSpace(prodType)) body["PROD_TYPE"] = prodType.Trim();
+        if (!string.IsNullOrWhiteSpace(commaFlag)) body["COMMA_FLAG"] = commaFlag.Trim();
+        if (!string.IsNullOrWhiteSpace(fromProdCd)) body["FROM_PROD_CD"] = fromProdCd.Trim();
+        if (!string.IsNullOrWhiteSpace(toProdCd)) body["TO_PROD_CD"] = toProdCd.Trim();
+
+        return await PostJsonWithLogAsync(url, body);
+    }
 }
