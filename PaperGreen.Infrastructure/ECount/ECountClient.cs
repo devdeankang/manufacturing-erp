@@ -120,4 +120,37 @@ public class ECountClient : IECountClient
 
         return await PostJsonWithLogAsync(url, body);
     }
+
+    public async Task<string> GetInventoryBalanceStatusByLocationRawAsync(
+        string zone,
+        string sessionId,
+        string baseDate,
+        string? prodCd = null,
+        string? whCd = null,
+        string? balFlag = null,
+        string? delGubun = null,
+        string? delLocationYn = null)
+    {
+        zone = (zone ?? "").Trim();
+        sessionId = (sessionId ?? "").Trim();
+        baseDate = (baseDate ?? "").Trim();
+
+        // SESSION_ID : query string
+        var url =
+            $"https://sboapi{zone}.ecount.com/OAPI/V2/InventoryBalance/GetListInventoryBalanceStatusByLocation" +
+            $"?SESSION_ID={Uri.EscapeDataString(sessionId)}";
+                
+        var body = new Dictionary<string, object?>
+        {
+            ["BASE_DATE"] = baseDate
+        };
+
+        if (!string.IsNullOrWhiteSpace(prodCd)) body["PROD_CD"] = prodCd.Trim();
+        if (!string.IsNullOrWhiteSpace(whCd)) body["WH_CD"] = whCd.Trim();
+        if (!string.IsNullOrWhiteSpace(balFlag)) body["BAL_FLAG"] = balFlag.Trim();
+        if (!string.IsNullOrWhiteSpace(delGubun)) body["DEL_GUBUN"] = delGubun.Trim();
+        if (!string.IsNullOrWhiteSpace(delLocationYn)) body["DEL_LOCATION_YN"] = delLocationYn.Trim();
+
+        return await PostJsonWithLogAsync(url, body);
+    }
 }

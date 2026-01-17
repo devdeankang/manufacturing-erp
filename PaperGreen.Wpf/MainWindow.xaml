@@ -1,7 +1,7 @@
 ﻿<Window x:Class="PaperGreen.Wpf.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PaperGreen" Height="430" Width="420">
+        Title="PaperGreen" Height="480" Width="420">
     <Grid Margin="16">
         <StackPanel Margin="16">
             <TextBox x:Name="TbCompany"
@@ -33,6 +33,11 @@
             Height="36"
             Margin="0,8,0,0"
             Click="BtnProductList_Click"/>
+
+            <Button Content="창고별 재고현황 API 테스트"
+            Height="36"
+            Margin="0,8,0,0"
+            Click="BtnInventoryByLocation_Click"/>
 
             <Button Content="세션 쿠키 확인"
             Height="30"
