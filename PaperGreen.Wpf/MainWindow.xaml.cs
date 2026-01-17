@@ -223,4 +223,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void BtnInventoryByLocation_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            TbResult.Text = "창고별 재고현황 조회 요청 중..";
+
+            var zone = TbZone.Text.Trim();
+
+            if (string.IsNullOrWhiteSpace(_lastSessionId))
+            {
+                TbResult.Text = "SESSION_ID가 없습니다. 먼저 로그인 테스트를 실행하세요.";
+                return;
+            }
+                        
+            var baseDate = DateTime.Now.ToString("yyyyMMdd");                        
+            var raw = await _ecount.GetInventoryBalanceStatusByLocationRawAsync(
+                zone: zone,
+                sessionId: _lastSessionId,
+                baseDate: baseDate,
+                prodCd: "00027" // 테스트용 : PROD_CD: "00027" / 160g 옆지 원단
+            );
+
+            TbResult.Text = raw;
+        }
+        catch (Exception ex)
+        {
+            TbResult.Text = ex.ToString();
+        }
+    }
 }

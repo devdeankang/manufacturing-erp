@@ -24,6 +24,15 @@ public interface IECountClient
         string? prodType = null,
         string? commaFlag = null,
         string? fromProdCd = null,
-        string? toProdCd = null
-);
+        string? toProdCd = null);
+
+    Task<string> GetInventoryBalanceStatusByLocationRawAsync(
+        string zone,
+        string sessionId,
+        string baseDate,
+        string? prodCd = null,
+        string? whCd = null,
+        string? balFlag = null,
+        string? delGubun = null,
+        string? delLocationYn = null);
 }
