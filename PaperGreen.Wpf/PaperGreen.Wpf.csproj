@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="Assets\Fonts\NanumSquareRoundB.ttf" />
+    <None Remove="Assets\Fonts\NanumSquareRoundR.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PaperGreen.Application\PaperGreen.Application.csproj" />
     <ProjectReference Include="..\PaperGreen.Infrastructure\PaperGreen.Infrastructure.csproj" />
   </ItemGroup>
@@ -23,6 +28,16 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.2" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.2" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.2" />
+    <PackageReference Include="ModernWpfUI" Version="0.9.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\NanumSquareRoundB.ttf">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </Resource>
+    <Resource Include="Assets\Fonts\NanumSquareRoundR.ttf">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </Resource>
   </ItemGroup>
 
 </Project>

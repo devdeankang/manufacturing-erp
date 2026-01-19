@@ -1,9 +1,28 @@
 ﻿<Application x:Class="PaperGreen.Wpf.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:PaperGreen.Wpf"
-             >
+             xmlns:ui="http://schemas.modernwpf.com/2019">
     <Application.Resources>
-         
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemeResources />
+                <ui:XamlControlsResources />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Color x:Key="SystemAccentColor">#2E7D32</Color>
+
+            <FontFamily x:Key="Font.NanumSquareRoundR">pack://application:,,,/Assets/Fonts/#NanumSquareRound</FontFamily>
+            <FontFamily x:Key="Font.NanumSquareRoundB">pack://application:,,,/Assets/Fonts/#NanumSquareRound</FontFamily>
+
+            <Style TargetType="{x:Type TextElement}">
+                <Setter Property="FontFamily" Value="{StaticResource Font.NanumSquareRoundR}" />
+            </Style>
+            <Style TargetType="{x:Type Control}">
+                <Setter Property="FontFamily" Value="{StaticResource Font.NanumSquareRoundR}" />
+            </Style>
+            <Style TargetType="{x:Type TextBlock}">
+                <Setter Property="FontFamily" Value="{StaticResource Font.NanumSquareRoundR}" />
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>
