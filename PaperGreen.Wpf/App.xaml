@@ -23,6 +23,30 @@
             <Style TargetType="{x:Type TextBlock}">
                 <Setter Property="FontFamily" Value="{StaticResource Font.NanumSquareRoundR}" />
             </Style>
+
+            <!-- =========================
+                 App Theme Tokens (shared)
+                 ========================= -->
+            <SolidColorBrush x:Key="AppContentBg" Color="#FFFFFF"/>
+
+            <!-- Left nav (pastel green) -->
+            <SolidColorBrush x:Key="NavBg" Color="#DCEFE6"/>
+            <SolidColorBrush x:Key="NavBorder" Color="#BFD8CD"/>
+
+            <!-- Top bar -->
+            <SolidColorBrush x:Key="TopBarBg" Color="#B8D8CA"/>
+            <SolidColorBrush x:Key="TopBarBorder" Color="#9CC4B3"/>
+
+            <!-- Page card -->
+            <SolidColorBrush x:Key="CardBg" Color="#F3E6D2"/>
+            <SolidColorBrush x:Key="CardBorder" Color="#D9C9B1"/>
+
+            <!-- Buttons -->
+            <SolidColorBrush x:Key="BtnBlue" Color="#2D7FF9"/>
+            <SolidColorBrush x:Key="BtnRed"  Color="#E05555"/>
+            <SolidColorBrush x:Key="BtnGreen" Color="#1F8A6B"/>
+
+
         </ResourceDictionary>
     </Application.Resources>
 </Application>
