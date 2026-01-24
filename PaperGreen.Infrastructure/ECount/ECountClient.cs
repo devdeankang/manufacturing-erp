@@ -1,12 +1,16 @@
-﻿using System.Net.Http;
-using System.Net.Http.Headers;
+﻿#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using PaperGreen.Domain.Interfaces;
 
 namespace PaperGreen.Infrastructure.ECount;
 
-public class ECountClient : IECountClient
+public sealed class ECountClient : IECountClient
 {
     private readonly HttpClient _http;
 
@@ -15,8 +19,7 @@ public class ECountClient : IECountClient
         _http = http;
     }
 
-    // ZONE 조회
-    public async Task<string> GetZoneRawAsync(string companyNo)
+    public async Task<string> GetZoneAsync(string companyNo, CancellationToken ct = default)
     {
         var url = "https://sboapi.ecount.com/OAPI/V2/Zone";
 
@@ -25,19 +28,24 @@ public class ECountClient : IECountClient
             COM_CODE = (companyNo ?? string.Empty).Trim(),
         };
 
-        return await PostJsonWithLogAsync(url, body);
+        var json = await PostJsonAsync(url, body, ct).ConfigureAwait(false);
+        var zone = ExtractStringFromData(json, "ZONE");
+
+        if (string.IsNullOrWhiteSpace(zone))
+            throw new InvalidOperationException("ZONE 추출 실패: Zone API 응답에서 Data.ZONE을 찾지 못했습니다.");
+
+        return zone.Trim().Replace("{", "").Replace("}", "");
     }
 
-    // 조회된 ZONE 호출
-    public async Task<string> LoginRawAsync(
+    public async Task<string> LoginAndGetSessionIdAsync(
         string companyNo,
         string userId,
         string apiCertKey,
         string zone,
-        string lanType = "ko-KR")
+        string lanType = "ko-KR",
+        CancellationToken ct = default)
     {
         zone = (zone ?? string.Empty).Trim().Replace("{", "").Replace("}", "");
-
         var url = $"https://sboapi{zone}.ecount.com/OAPI/V2/OAPILogin";
 
         var body = new
@@ -49,63 +57,28 @@ public class ECountClient : IECountClient
             ZONE = zone
         };
 
-        return await PostJsonWithLogAsync(url, body);
-    }
-        
-    private async Task<string> PostJsonWithLogAsync(string url, object body)
-    {
-        var reqJson = JsonSerializer.Serialize(body, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var json = await PostJsonAsync(url, body, ct).ConfigureAwait(false);
+        var sessionId = ExtractStringFromData(json, "SESSION_ID");
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(reqJson, Encoding.UTF8, "application/json")
-        };
+        if (string.IsNullOrWhiteSpace(sessionId))
+            throw new InvalidOperationException("SESSION_ID 추출 실패: Login 응답에서 Data.SESSION_ID를 찾지 못했습니다.");
 
-        using var response = await _http.SendAsync(request);
-        var resBody = await response.Content.ReadAsStringAsync();
-
-        var sb = new StringBuilder();
-        sb.AppendLine($"HTTP {(int)response.StatusCode} {response.StatusCode}");
-        sb.AppendLine($"URL: {url}");
-        sb.AppendLine();
-
-        sb.AppendLine("[Request JSON]");
-        sb.AppendLine(reqJson);
-        sb.AppendLine();
-
-        sb.AppendLine("[Response Headers]");
-        AppendHeaders(sb, response.Headers);
-        AppendHeaders(sb, response.Content.Headers);
-        sb.AppendLine();
-
-        sb.AppendLine("[Response Body]");
-        sb.AppendLine(resBody);
-
-        return sb.ToString();
+        return sessionId.Trim();
     }
 
-    private static void AppendHeaders(StringBuilder sb, HttpHeaders headers)
-    {
-        foreach (var h in headers)
-            sb.AppendLine($"{h.Key}: {string.Join(", ", h.Value)}");
-    }
-
-    public async Task<string> GetBasicProductsListRawAsync(
+    public async Task<string> GetBasicProductsListJsonAsync(
         string zone,
         string sessionId,
         string? prodCd = null,
         string? prodType = null,
         string? commaFlag = null,
         string? fromProdCd = null,
-        string? toProdCd = null)
+        string? toProdCd = null,
+        CancellationToken ct = default)
     {
         zone = (zone ?? "").Trim();
         sessionId = (sessionId ?? "").Trim();
 
-        // SESSION_ID : query string
         var url =
             $"https://sboapi{zone}.ecount.com/OAPI/V2/InventoryBasic/GetBasicProductsList" +
             $"?SESSION_ID={Uri.EscapeDataString(sessionId)}";
@@ -118,10 +91,10 @@ public class ECountClient : IECountClient
         if (!string.IsNullOrWhiteSpace(fromProdCd)) body["FROM_PROD_CD"] = fromProdCd.Trim();
         if (!string.IsNullOrWhiteSpace(toProdCd)) body["TO_PROD_CD"] = toProdCd.Trim();
 
-        return await PostJsonWithLogAsync(url, body);
+        return await PostJsonAsync(url, body, ct).ConfigureAwait(false);
     }
 
-    public async Task<string> GetInventoryBalanceStatusByLocationRawAsync(
+    public async Task<string> GetInventoryBalanceStatusByLocationJsonAsync(
         string zone,
         string sessionId,
         string baseDate,
@@ -129,17 +102,17 @@ public class ECountClient : IECountClient
         string? whCd = null,
         string? balFlag = null,
         string? delGubun = null,
-        string? delLocationYn = null)
+        string? delLocationYn = null,
+        CancellationToken ct = default)
     {
         zone = (zone ?? "").Trim();
         sessionId = (sessionId ?? "").Trim();
         baseDate = (baseDate ?? "").Trim();
 
-        // SESSION_ID : query string
         var url =
             $"https://sboapi{zone}.ecount.com/OAPI/V2/InventoryBalance/GetListInventoryBalanceStatusByLocation" +
             $"?SESSION_ID={Uri.EscapeDataString(sessionId)}";
-                
+
         var body = new Dictionary<string, object?>
         {
             ["BASE_DATE"] = baseDate
@@ -151,6 +124,48 @@ public class ECountClient : IECountClient
         if (!string.IsNullOrWhiteSpace(delGubun)) body["DEL_GUBUN"] = delGubun.Trim();
         if (!string.IsNullOrWhiteSpace(delLocationYn)) body["DEL_LOCATION_YN"] = delLocationYn.Trim();
 
-        return await PostJsonWithLogAsync(url, body);
+        return await PostJsonAsync(url, body, ct).ConfigureAwait(false);
+    }
+
+    private async Task<string> PostJsonAsync(string url, object body, CancellationToken ct)
+    {
+        var reqJson = JsonSerializer.Serialize(body);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(reqJson, Encoding.UTF8, "application/json")
+        };
+
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        var resBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+            throw new ECountApiException(response.StatusCode, url, resBody);
+
+        return resBody;
+    }
+
+    private static string ExtractStringFromData(string json, string key)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return "";
+
+        using var doc = JsonDocument.Parse(json);
+
+        if (!doc.RootElement.TryGetProperty("Data", out var data) ||
+            data.ValueKind != JsonValueKind.Object)
+            return "";
+
+        if (data.TryGetProperty(key, out var directVal) &&
+            directVal.ValueKind == JsonValueKind.String)
+            return directVal.GetString() ?? "";
+
+        if (data.TryGetProperty("Datas", out var datas) &&
+            datas.ValueKind == JsonValueKind.Object &&
+            datas.TryGetProperty(key, out var nestedVal) &&
+            nestedVal.ValueKind == JsonValueKind.String)
+            return nestedVal.GetString() ?? "";
+
+        return "";
     }
 }
