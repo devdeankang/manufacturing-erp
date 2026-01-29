@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using PaperGreen.Domain.Inventory;
+using PaperGreen.Infrastructure.ECount.Dto;
 
 namespace PaperGreen.Infrastructure.ECount
 {
