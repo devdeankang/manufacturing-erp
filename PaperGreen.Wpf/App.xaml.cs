@@ -1,8 +1,12 @@
 ﻿#nullable enable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using PaperGreen.Domain.Interfaces;
+using PaperGreen.Domain.Inventory;
 using PaperGreen.Infrastructure.ECount;
+using PaperGreen.Infrastructure.ECount.InventoryBalance;
+using PaperGreen.Wpf.ViewModels.Inventory;
 using System;
 using System.Net;
 using System.Net.Http;
@@ -19,6 +23,31 @@ public partial class App : Application
         AppHost = Host.CreateDefaultBuilder()
             .ConfigureServices((context, services) =>
             {
+                services.AddLogging(builder =>
+                {
+                    builder.AddDebug();
+                    builder.AddConsole();
+                });
+
+                var companyNo = Environment.GetEnvironmentVariable("PG_ECOUNT_COM_CODE");
+                var userId = Environment.GetEnvironmentVariable("PG_ECOUNT_USER_ID");
+                var apiCertKey = Environment.GetEnvironmentVariable("PG_ECOUNT_API_CERT_KEY");
+                var zoneOverride = Environment.GetEnvironmentVariable("PG_ECOUNT_ZONE");
+
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_COM_CODE = '{companyNo}'");
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_USER_ID = '{userId}'");
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_API_CERT_KEY = '{apiCertKey}'");
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_ZONE = '{zoneOverride}'");
+
+                if (string.IsNullOrWhiteSpace(companyNo))
+                    throw new InvalidOperationException("환경변수 PG_ECOUNT_COM_CODE 가 설정되어 있지 않습니다.");
+
+                if (string.IsNullOrWhiteSpace(userId))
+                    throw new InvalidOperationException("환경변수 PG_ECOUNT_USER_ID 가 설정되어 있지 않습니다.");
+
+                if (string.IsNullOrWhiteSpace(apiCertKey))
+                    throw new InvalidOperationException("환경변수 PG_ECOUNT_API_CERT_KEY 가 설정되어 있지 않습니다.");
+
                 services.AddSingleton(new CookieContainer());
 
                 services.AddHttpClient<IECountClient, ECountClient>()
@@ -30,20 +59,26 @@ public partial class App : Application
                         {
                             UseCookies = true,
                             CookieContainer = cookieContainer,
-                            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+                            AutomaticDecompression =
+                                DecompressionMethods.GZip |
+                                DecompressionMethods.Deflate
                         };
                     });
 
                 services.AddSingleton(new ECountOptions
                 {
-                    CompanyNo = Environment.GetEnvironmentVariable("PG_ECOUNT_COM_CODE") ?? "",
-                    UserId = Environment.GetEnvironmentVariable("PG_ECOUNT_USER_ID") ?? "",
-                    ApiCertKey = Environment.GetEnvironmentVariable("PG_ECOUNT_API_CERT_KEY") ?? "",
-                    ZoneOverride = Environment.GetEnvironmentVariable("PG_ECOUNT_ZONE") // optional
+                    CompanyNo = companyNo.Trim(),
+                    UserId = userId.Trim(),
+                    ApiCertKey = apiCertKey.Trim(),
+                    Zone = string.IsNullOrWhiteSpace(zoneOverride)
+                        ? null
+                        : zoneOverride.Trim()
                 });
 
-                services.AddSingleton<ECountSessionService>();
+                services.AddSingleton<IECountSessionService, ECountSessionService>();
+                services.AddSingleton<IInventoryErpProvider, ECountInventoryErpProvider>();
 
+                services.AddSingleton<InventoryMainViewModel>();
                 services.AddTransient<MainWindow>();
             })
             .Build();
@@ -51,10 +86,23 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        await AppHost.StartAsync();
+        try
+        {
+            await AppHost.StartAsync();
 
-        var mainWindow = AppHost.Services.GetRequiredService<MainWindow>();
-        mainWindow.Show();
+            var mainWindow = AppHost.Services.GetRequiredService<MainWindow>();
+            mainWindow.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                ex.ToString(),
+                "PaperGreen 시작 실패",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+
+            Shutdown();
+        }
 
         base.OnStartup(e);
     }

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using PaperGreen.Domain.Inventory;
-using PaperGreen.Infrastructure.ECount.Dto;
+using PaperGreen.Infrastructure.ECount.InventoryBalance;
 
 namespace PaperGreen.Infrastructure.ECount
 {
@@ -21,25 +21,32 @@ namespace PaperGreen.Infrastructure.ECount
 
             var dto = Deserialize(json);
 
-            if (dto.Status != 200)
+            if (!string.Equals(dto.Status, "200", StringComparison.OrdinalIgnoreCase))
             {
+                var msg = dto.Error?.Message
+                          ?? dto.Error?.MessageDetail
+                          ?? "E-Count InventoryBalance 응답 Status가 200이 아닙니다.";
+
                 throw new InvalidOperationException(
-                    $"E-Count InventoryBalance 응답 Status가 200이 아닙니다. Status={dto.Status}, Error={dto.Error ?? dto.Data?.Error}");
+                    $"E-Count InventoryBalance 실패: Status={dto.Status ?? "null"} / Message={msg}");
             }
 
             var rows = dto.Data?.Result;
             if (rows is null || rows.Count == 0)
-                return new InventoryBalanceMapResult(Array.Empty<InventorySnapshotItem>(),
+            {
+                return new InventoryBalanceMapResult(
+                    Array.Empty<InventorySnapshotItem>(),
                     new[] { "InventoryBalance 결과(Result)가 비어 있습니다." });
+            }
 
             var items = new List<InventorySnapshotItem>(rows.Count);
             var errors = new List<string>();
 
             foreach (var r in rows)
             {
-                var wh = r.WarehouseCode?.Trim();
-                var prod = r.ProductCode?.Trim();
-                var prodName = r.ProductName?.Trim();
+                var wh = r.WH_CD?.Trim();
+                var prod = r.PROD_CD?.Trim();
+                var prodName = r.PROD_DES?.Trim();
 
                 if (string.IsNullOrWhiteSpace(wh))
                 {
@@ -59,13 +66,17 @@ namespace PaperGreen.Infrastructure.ECount
                     continue;
                 }
 
-                if (r.BalanceQuantity is null)
+                if (string.IsNullOrWhiteSpace(r.BAL_QTY) ||
+                    !decimal.TryParse(r.BAL_QTY, NumberStyles.Any, CultureInfo.InvariantCulture, out var qty))
                 {
-                    errors.Add($"Row 스킵: BAL_QTY 누락/파싱 실패 (WH_CD={wh}, PROD_CD={prod})");
-                    continue;
+                    if (string.IsNullOrWhiteSpace(r.BAL_QTY) ||
+                        !decimal.TryParse(r.BAL_QTY, NumberStyles.Any, CultureInfo.CurrentCulture, out qty))
+                    {
+                        errors.Add($"Row 스킵: BAL_QTY 파싱 실패 (WH_CD={wh}, PROD_CD={prod}, BAL_QTY={r.BAL_QTY ?? "null"})");
+                        continue;
+                    }
                 }
 
-                var qty = r.BalanceQuantity.Value;
                 if (qty < 0)
                 {
                     errors.Add($"Row 스킵: BAL_QTY 음수 (WH_CD={wh}, PROD_CD={prod}, BAL_QTY={qty})");
@@ -73,37 +84,34 @@ namespace PaperGreen.Infrastructure.ECount
                 }
 
                 var key = new InventorySnapshotKey(baseDate, wh, prod);
-                var unit = string.IsNullOrWhiteSpace(r.Unit) ? null : r.Unit.Trim();
+
                 var item = new InventorySnapshotItem(
                     key: key,
                     productName: prodName,
                     quantity: qty,
                     sourceSystem: sourceSystem,
                     syncedAtUtc: syncedAtUtc,
-                    unit: unit,
+                    unit: null,
                     reservedQuantity: null,
-                    note: null
-                );
+                    note: null);
 
                 items.Add(item);
             }
 
             if (items.Count == 0)
-            {
                 errors.Add("InventoryBalance 변환 결과가 0건입니다. (모든 Row가 스킵됨)");
-            }
 
             return new InventoryBalanceMapResult(items, errors);
         }
 
-        private static ECountInventoryBalanceResponse Deserialize(string json)
+        private static InventoryBalanceStatusByLocationResponse Deserialize(string json)
         {
             var options = new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
             };
 
-            var dto = JsonSerializer.Deserialize<ECountInventoryBalanceResponse>(json, options);
+            var dto = JsonSerializer.Deserialize<InventoryBalanceStatusByLocationResponse>(json, options);
             if (dto is null)
                 throw new InvalidOperationException("InventoryBalance DTO 역직렬화에 실패했습니다. (dto=null)");
 

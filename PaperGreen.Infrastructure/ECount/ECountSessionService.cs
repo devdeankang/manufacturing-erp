@@ -1,12 +1,13 @@
 ﻿#nullable enable
 using System;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using PaperGreen.Domain.Interfaces;
 
 namespace PaperGreen.Infrastructure.ECount;
 
-public sealed class ECountSessionService
+public sealed class ECountSessionService : IECountSessionService
 {
     private readonly IECountClient _client;
     private readonly ECountOptions _options;
@@ -16,7 +17,6 @@ public sealed class ECountSessionService
     private string? _zone;
     private string? _sessionId;
     private DateTimeOffset _issuedAtUtc;
-    private readonly TimeSpan _ttl = TimeSpan.FromMinutes(20);
 
     public ECountSessionService(IECountClient client, ECountOptions options)
     {
@@ -35,8 +35,7 @@ public sealed class ECountSessionService
             if (IsValid())
                 return new ECountSessionContext(_zone!, _sessionId!);
 
-            var zoneTask = ResolveZoneOrFetchAsync(ct);
-            var finalZone = await zoneTask.ConfigureAwait(false);
+            var finalZone = await ResolveZoneOrFetchAsync(ct).ConfigureAwait(false);
 
             var sessionId = await _client.LoginAndGetSessionIdAsync(
                 companyNo: _options.CompanyNo,
@@ -50,7 +49,7 @@ public sealed class ECountSessionService
                 throw new InvalidOperationException("SESSION_ID 획득 실패: Login 응답에서 SESSION_ID가 비어 있습니다.");
 
             _zone = finalZone;
-            _sessionId = sessionId;
+            _sessionId = sessionId.Trim();
             _issuedAtUtc = DateTimeOffset.UtcNow;
 
             return new ECountSessionContext(_zone, _sessionId);
@@ -78,17 +77,100 @@ public sealed class ECountSessionService
         if (string.IsNullOrWhiteSpace(_zone) || string.IsNullOrWhiteSpace(_sessionId))
             return false;
 
+        var ttl = TryGetSessionTtlOrDefault();
         var age = DateTimeOffset.UtcNow - _issuedAtUtc;
-        return age < _ttl;
+        return age < ttl;
     }
 
-    private Task<string> ResolveZoneOrFetchAsync(CancellationToken ct)
+    private TimeSpan TryGetSessionTtlOrDefault()
     {
-        if (!string.IsNullOrWhiteSpace(_options.ZoneOverride))
-            return Task.FromResult(_options.ZoneOverride!.Trim().Replace("{", "").Replace("}", ""));
+        return TimeSpan.FromMinutes(25);
+    }
 
-        return _client.GetZoneAsync(_options.CompanyNo, ct);
+    private async Task<string> ResolveZoneOrFetchAsync(CancellationToken ct)
+    {
+        var forced = GetForcedZoneFromOptions();
+        if (!string.IsNullOrWhiteSpace(forced))
+            return ECountEndpointResolver.NormalizeZone(forced);
+
+        var json = await _client.GetZoneJsonAsync(_options.CompanyNo, ct).ConfigureAwait(false);
+        var zone = ExtractZoneFromJson(json);
+
+        if (string.IsNullOrWhiteSpace(zone))
+        {
+            throw new InvalidOperationException(
+                "ZONE 결정 실패: 옵션에 ZONE이 비어있고, Zone API 응답에서 ZONE 값을 찾지 못했습니다.\n\n" +
+                "Zone API Raw Response:\n" + json);
+        }
+
+        return ECountEndpointResolver.NormalizeZone(zone);
+    }
+
+    private string? GetForcedZoneFromOptions()
+    {
+        var t = _options.GetType();
+
+        var p1 = t.GetProperty("ZoneOverride");
+        if (p1 is not null)
+        {
+            var v = p1.GetValue(_options) as string;
+            if (!string.IsNullOrWhiteSpace(v)) return v;
+        }
+
+        var p2 = t.GetProperty("Zone");
+        if (p2 is not null)
+        {
+            var v = p2.GetValue(_options) as string;
+            if (!string.IsNullOrWhiteSpace(v)) return v;
+        }
+
+        return null;
+    }
+
+    private static string? ExtractZoneFromJson(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return FindStringByKeyRecursive(doc.RootElement, "ZONE");   // ZONE 키 재귀 탐색
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? FindStringByKeyRecursive(JsonElement element, string key)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var prop in element.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.String)
+                            return prop.Value.GetString();
+
+                        return prop.Value.ToString();
+                    }
+
+                    var found = FindStringByKeyRecursive(prop.Value, key);
+                    if (!string.IsNullOrWhiteSpace(found))
+                        return found;
+                }
+                break;
+
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    var found = FindStringByKeyRecursive(item, key);
+                    if (!string.IsNullOrWhiteSpace(found))
+                        return found;
+                }
+                break;
+        }
+
+        return null;
     }
 }
-
-public readonly record struct ECountSessionContext(string Zone, string SessionId);
