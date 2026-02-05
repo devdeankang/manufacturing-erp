@@ -1,12 +1,16 @@
 ﻿#nullable enable
-namespace PaperGreen.Infrastructure.ECount;
+using System;
 
-public sealed class ECountOptions
+namespace PaperGreen.Infrastructure.ECount
 {
-    public required string CompanyNo { get; init; }
-    public required string UserId { get; init; }
-    public required string ApiCertKey { get; init; }
-    public string LanType { get; init; } = "ko-KR";
+    public sealed class ECountOptions
+    {
+        public ECountEnvironment Environment { get; set; } = ECountEnvironment.Prod;
 
-    public string? ZoneOverride { get; init; }
+        public string? CompanyNo { get; set; } // 회사코드
+        public string? UserId { get; set; } // 유저ID
+        public string? ApiCertKey { get; set; } // 인증키
+        public string? Zone { get; set; }
+        public string LanType { get; set; } = "ko-KR";
+    }
 }

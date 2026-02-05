@@ -1,99 +1,48 @@
 ﻿#nullable enable
-using System;
 using System.Collections.Generic;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace PaperGreen.Infrastructure.ECount.Dto
+namespace PaperGreen.Infrastructure.ECount.Dto;
+
+public sealed class ECountInventoryBalanceResponseDto
 {
-    internal sealed class ECountInventoryBalanceResponse
-    {
-        [JsonPropertyName("Status")]
-        public int Status { get; init; }
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public int Status { get; set; }
 
-        [JsonPropertyName("Data")]
-        public ECountInventoryBalanceData? Data { get; init; }
+    public ECountInventoryBalanceDataDto? Data { get; set; }
 
-        [JsonPropertyName("Error")]
-        public string? Error { get; init; }
+    public object? Errors { get; set; }
+    public object? Error { get; set; }
 
-        [JsonPropertyName("Errors")]
-        public object? Errors { get; init; }
+    public string? Timestamp { get; set; }
+    public string? RequestKey { get; set; }
 
-        [JsonPropertyName("Timestamp")]
-        public string? Timestamp { get; init; }
+    public bool? IsEnableNoL4 { get; set; }
+    public string? RefreshTimestamp { get; set; }
+    public string? AsyncActionKey { get; set; }
+}
 
-        [JsonExtensionData]
-        public Dictionary<string, JsonElement>? ExtensionData { get; init; }
-    }
+public sealed class ECountInventoryBalanceDataDto
+{
+    public string? TRACE_ID { get; set; }
+    public string? EXPIRE_DATE { get; set; }
+    public string? QUANTITY_INFO { get; set; }
 
-    internal sealed class ECountInventoryBalanceData
-    {
-        [JsonPropertyName("TRACE_ID")]
-        public string? TraceId { get; init; }
+    public int? TotalCnt { get; set; }
+    public List<ECountInventoryBalanceItemDto>? Result { get; set; }
 
-        [JsonPropertyName("EXPIRE_DATE")]
-        public string? ExpireDate { get; init; }
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public int? Status { get; set; }
+}
 
-        [JsonPropertyName("QUANTITY_INFO")]
-        public string? QuantityInfo { get; init; }
+public sealed class ECountInventoryBalanceItemDto
+{
+    public string? WH_CD { get; set; }
+    public string? WH_DES { get; set; }
 
-        // 일부 API는 TotalCnt가 숫자/문자열로 내려올 수 있음
-        [JsonPropertyName("TotalCnt")]
-        [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-        public int? TotalCount { get; init; }
+    public string? PROD_CD { get; set; }
+    public string? PROD_DES { get; set; }
+    public string? PROD_SIZE_DES { get; set; }
 
-        [JsonPropertyName("Result")]
-        public List<ECountInventoryBalanceRow>? Result { get; init; }
-
-        [JsonPropertyName("Error")]
-        public string? Error { get; init; }
-
-        [JsonPropertyName("Errors")]
-        public object? Errors { get; init; }
-
-        [JsonPropertyName("Timestamp")]
-        public string? Timestamp { get; init; }
-
-        [JsonExtensionData]
-        public Dictionary<string, JsonElement>? ExtensionData { get; init; }
-    }
-
-    internal sealed class ECountInventoryBalanceRow
-    {
-        [JsonPropertyName("WH_CD")]
-        public string? WarehouseCode { get; init; }
-
-        [JsonPropertyName("WH_DES")]
-        public string? WarehouseName { get; init; }
-
-        [JsonPropertyName("PROD_CD")]
-        public string? ProductCode { get; init; }
-
-        [JsonPropertyName("PROD_DES")]
-        public string? ProductName { get; init; }
-
-        [JsonPropertyName("PROD_SIZE_DES")]
-        public string? ProductSizeDescription { get; init; }
-
-        [JsonPropertyName("BAL_QTY")]
-        [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-        public decimal? BalanceQuantity { get; init; }
-
-        [JsonPropertyName("UNIT")]
-        public string? Unit { get; init; }
-
-        // Row에 붙는 에러 케이스 대비
-        [JsonPropertyName("Error")]
-        public string? Error { get; init; }
-
-        [JsonPropertyName("Errors")]
-        public object? Errors { get; init; }
-
-        [JsonPropertyName("Timestamp")]
-        public string? Timestamp { get; init; }
-
-        [JsonExtensionData]
-        public Dictionary<string, JsonElement>? ExtensionData { get; init; }
-    }
+    public string? BAL_QTY { get; set; }
 }

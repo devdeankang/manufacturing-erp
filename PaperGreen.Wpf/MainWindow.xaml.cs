@@ -1,5 +1,7 @@
-﻿using PaperGreen.Wpf.ViewModels.Inventory;
+﻿#nullable enable
+using PaperGreen.Wpf.ViewModels.Inventory;
 using PaperGreen.Wpf.Views.Pages;
+using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -10,6 +12,8 @@ namespace PaperGreen.Wpf
     {
         private bool _navCollapsed = false;
         private bool _inventoryExpanded = true;
+
+        private Action<string>? _inventoryTabChangedHandler;
 
         private bool _isNavCollapsed;
         public bool IsNavCollapsed
@@ -47,16 +51,19 @@ namespace PaperGreen.Wpf
             }
         }
 
-        private readonly InventoryMainViewModel _inventoryVm = new();
+        private readonly InventoryMainViewModel _inventoryVm;
         private InventoryMainPage? _inventoryPage;
+
         public event PropertyChangedEventHandler? PropertyChanged;
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
-        public MainWindow()
+        public MainWindow(InventoryMainViewModel inventoryVm)
         {
             InitializeComponent();
             DataContext = this;
+
+            _inventoryVm = inventoryVm;
 
             NavigateAndSelect("inventory/table");
 
@@ -142,14 +149,23 @@ namespace PaperGreen.Wpf
 
                         DetachInventoryPageEventsIfNeeded();
 
-                        var initialTab = tag == "inventory/table" ? InventoryTab.Table : InventoryTab.Manual;
+                        _inventoryPage = new InventoryMainPage
+                        {
+                            DataContext = _inventoryVm
+                        };
 
-                        _inventoryPage = new InventoryMainPage(_inventoryVm, initialTab);
-                        _inventoryPage.TabChanged += OnInventoryTabChanged;
+                        _inventoryTabChangedHandler = tab =>
+                        {
+                            if (tab == "table")
+                                ApplyInventoryTabToUi(InventoryTab.Table);
+                            else
+                                ApplyInventoryTabToUi(InventoryTab.Manual);
+                        };
+                        _inventoryPage.TabChanged += _inventoryTabChangedHandler;
 
-                        ApplyInventoryTabToUi(initialTab);
-
+                        ApplyInventoryTabToUi(tag == "inventory/table" ? InventoryTab.Table : InventoryTab.Manual);
                         MainFrame.Navigate(_inventoryPage);
+
                         break;
                     }
 
@@ -189,7 +205,10 @@ namespace PaperGreen.Wpf
         {
             if (_inventoryPage == null) return;
 
-            _inventoryPage.TabChanged -= OnInventoryTabChanged;
+            if (_inventoryTabChangedHandler != null)
+                _inventoryPage.TabChanged -= _inventoryTabChangedHandler;
+
+            _inventoryTabChangedHandler = null;
             _inventoryPage = null;
         }
     }
