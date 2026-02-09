@@ -52,6 +52,13 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             set { if (_date == value) return; _date = value; OnPropertyChanged(); }
         }
 
+        private string _warehouseCode = "";
+        public string WarehouseCode
+        {
+            get => _warehouseCode;
+            set { if (_warehouseCode == value) return; _warehouseCode = value; OnPropertyChanged(); }
+        }
+
         private int _no;
         public int No
         {

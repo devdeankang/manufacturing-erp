@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using PaperGreen.Domain.Interfaces;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -7,7 +8,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 
 namespace PaperGreen.Infrastructure.ECount;
 
@@ -237,7 +237,7 @@ public sealed class ECountClient : IECountClient
         return cur.ValueKind == JsonValueKind.String ? cur.GetString() : cur.ToString();
     }
 
-    private static string ExtractString(string json, params string[] path)
+    private static string? ExtractString(string json, params string[] path)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -246,10 +246,10 @@ public sealed class ECountClient : IECountClient
         foreach (var p in path)
         {
             if (!cur.TryGetProperty(p, out var next))
-                return "";
+                return null;
             cur = next;
         }
 
-        return cur.ValueKind == JsonValueKind.String ? (cur.GetString() ?? "") : cur.ToString();
+        return cur.ValueKind == JsonValueKind.String ? cur.GetString() : cur.ToString();
     }
 }

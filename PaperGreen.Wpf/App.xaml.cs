@@ -34,10 +34,16 @@ public partial class App : Application
                 var apiCertKey = Environment.GetEnvironmentVariable("PG_ECOUNT_API_CERT_KEY");
                 var zoneOverride = Environment.GetEnvironmentVariable("PG_ECOUNT_ZONE");
 
+                var envText = Environment.GetEnvironmentVariable("PG_ECOUNT_ENV"); // "test" or "prod"
+                var env = string.Equals(envText?.Trim(), "test", StringComparison.OrdinalIgnoreCase)
+                    ? ECountEnvironment.Test
+                    : ECountEnvironment.Prod;
+
                 System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_COM_CODE = '{companyNo}'");
                 System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_USER_ID = '{userId}'");
                 System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_API_CERT_KEY = '{apiCertKey}'");
                 System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_ZONE = '{zoneOverride}'");
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_ECOUNT_ENV = '{envText}' => {env}");
 
                 if (string.IsNullOrWhiteSpace(companyNo))
                     throw new InvalidOperationException("환경변수 PG_ECOUNT_COM_CODE 가 설정되어 있지 않습니다.");
@@ -59,14 +65,13 @@ public partial class App : Application
                         {
                             UseCookies = true,
                             CookieContainer = cookieContainer,
-                            AutomaticDecompression =
-                                DecompressionMethods.GZip |
-                                DecompressionMethods.Deflate
+                            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
                         };
                     });
 
                 services.AddSingleton(new ECountOptions
                 {
+                    Environment = env,
                     CompanyNo = companyNo.Trim(),
                     UserId = userId.Trim(),
                     ApiCertKey = apiCertKey.Trim(),

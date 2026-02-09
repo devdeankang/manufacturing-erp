@@ -26,5 +26,12 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
         public List<InventoryRow> IncomingErpRows { get; set; } = new();
         public HashSet<string> IncomingKeys { get; set; } = new();
         public List<SyncConflict> Conflicts { get; set; } = new();
+
+        // UI 1차 정책을 위한 저장소
+        public Dictionary<string, ConflictChoice> ForcedChoiceByKey { get; } = new();
+
+        // 결과 요약
+        public int AppliedErpCount { get; set; }
+        public int ExcludedCount { get; set; }
     }
 }
