@@ -399,7 +399,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
         private static Task RunOnUiAsync(Action action)
         {
-            var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+            var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
             if (dispatcher.CheckAccess())
             {
@@ -412,7 +412,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
         private static Task<T> RunOnUiAsync<T>(Func<T> func)
         {
-            var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+            var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
             if (dispatcher.CheckAccess())
                 return Task.FromResult(func());
@@ -422,7 +422,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
         private static Task RunOnUiAsync(Func<Task> action)
         {
-            var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+            var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
             if (dispatcher.CheckAccess())
                 return action();

@@ -6,6 +6,8 @@ using PaperGreen.Domain.Interfaces;
 using PaperGreen.Domain.Inventory;
 using PaperGreen.Infrastructure.ECount;
 using PaperGreen.Infrastructure.ECount.InventoryBalance;
+using PaperGreen.Application.DependencyInjection;
+using PaperGreen.Infrastructure.DependencyInjection;
 using PaperGreen.Wpf.ViewModels.Inventory;
 using System;
 using System.Net;
@@ -14,7 +16,7 @@ using System.Windows;
 
 namespace PaperGreen.Wpf;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     public static IHost AppHost { get; private set; } = null!;
 
@@ -82,6 +84,9 @@ public partial class App : Application
 
                 services.AddSingleton<IECountSessionService, ECountSessionService>();
                 services.AddSingleton<IInventoryErpProvider, ECountInventoryErpProvider>();
+
+                services.AddPaperGreenApplication();
+                services.AddPaperGreenInMemoryPersistence();
 
                 services.AddSingleton<InventoryMainViewModel>();
                 services.AddTransient<MainWindow>();
