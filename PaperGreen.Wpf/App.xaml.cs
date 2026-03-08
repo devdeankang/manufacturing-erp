@@ -9,6 +9,9 @@ using PaperGreen.Infrastructure.ECount.InventoryBalance;
 using PaperGreen.Application.DependencyInjection;
 using PaperGreen.Infrastructure.DependencyInjection;
 using PaperGreen.Wpf.ViewModels.Inventory;
+using PaperGreen.Application.Inventory;
+using PaperGreen.Infrastructure.InventoryApi;
+
 using System;
 using System.Net;
 using System.Net.Http;
@@ -36,7 +39,7 @@ public partial class App : System.Windows.Application
                 var apiCertKey = Environment.GetEnvironmentVariable("PG_ECOUNT_API_CERT_KEY");
                 var zoneOverride = Environment.GetEnvironmentVariable("PG_ECOUNT_ZONE");
 
-                var envText = Environment.GetEnvironmentVariable("PG_ECOUNT_ENV"); // "test" or "prod"
+                var envText = Environment.GetEnvironmentVariable("PG_ECOUNT_ENV");
                 var env = string.Equals(envText?.Trim(), "test", StringComparison.OrdinalIgnoreCase)
                     ? ECountEnvironment.Test
                     : ECountEnvironment.Prod;
@@ -84,10 +87,45 @@ public partial class App : System.Windows.Application
 
                 services.AddSingleton<IECountSessionService, ECountSessionService>();
                 services.AddSingleton<IInventoryErpProvider, ECountInventoryErpProvider>();
-
                 services.AddPaperGreenApplication();
                 services.AddPaperGreenInMemoryPersistence();
 
+                var invApiBaseUrl = Environment.GetEnvironmentVariable("PG_INVENTORY_API_BASEURL");
+                var internalToken = Environment.GetEnvironmentVariable("PG_INTERNAL_TOKEN");
+                var timeoutText = Environment.GetEnvironmentVariable("PG_INVENTORY_API_TIMEOUT_SECONDS");
+
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_INVENTORY_API_BASEURL = '{invApiBaseUrl}'");
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_INVENTORY_API_TIMEOUT_SECONDS = '{timeoutText}'");
+                System.Diagnostics.Debug.WriteLine($"[ENV] PG_INTERNAL_TOKEN = '{(string.IsNullOrWhiteSpace(internalToken) ? "(empty)" : "(set)")}'");
+
+                if (string.IsNullOrWhiteSpace(invApiBaseUrl))
+                    throw new InvalidOperationException("환경변수 PG_INVENTORY_API_BASEURL 이 설정되어 있지 않습니다.");
+
+                if (string.IsNullOrWhiteSpace(internalToken))
+                    throw new InvalidOperationException("환경변수 PG_INTERNAL_TOKEN 이 설정되어 있지 않습니다.");
+
+                var timeoutSeconds = 60;
+                if (!string.IsNullOrWhiteSpace(timeoutText) &&
+                    int.TryParse(timeoutText.Trim(), out var parsed) &&
+                    parsed > 0)
+                {
+                    timeoutSeconds = parsed;
+                }
+
+                services.AddSingleton(new InventoryApiOptions
+                {
+                    BaseUrl = invApiBaseUrl.Trim().TrimEnd('/'),
+                    InternalToken = internalToken.Trim(),
+                    TimeoutSeconds = timeoutSeconds
+                });
+
+                services.AddHttpClient<InventoryApiClient>((sp, http) =>
+                {
+                    var opt = sp.GetRequiredService<InventoryApiOptions>();
+                    http.Timeout = TimeSpan.FromSeconds(opt.TimeoutSeconds);
+                });
+
+                services.AddSingleton<IInventoryCentralRepository, InventoryCentralRepository>();
                 services.AddSingleton<InventoryMainViewModel>();
                 services.AddTransient<MainWindow>();
             })

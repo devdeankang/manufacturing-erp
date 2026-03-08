@@ -31,24 +31,25 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#F7F1E5"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#8C6A3B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#FFF8F0"/>
                             </Trigger>
                             <DataTrigger Value="True">
                                 <DataTrigger.Binding>
                                     <MultiBinding Converter="{StaticResource TagEqualsConverter}">
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Tag"/>
-                                        <Binding Path="SelectedTab" RelativeSource="{RelativeSource AncestorType=Page}"/>
+                                        <Binding RelativeSource="{RelativeSource AncestorType=Page}" Path="SelectedTab"/>
+                                        <Binding RelativeSource="{RelativeSource Self}" Path="Tag"/>
                                     </MultiBinding>
                                 </DataTrigger.Binding>
-                                <Setter TargetName="Bd" Property="Background" Value="#EFE2CC"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#B48F54"/>
-                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.5"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#8C6A3B"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#8C6A3B"/>
+                                <Setter Property="Foreground" Value="White"/>
                             </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -57,12 +58,12 @@
         </Style>
 
         <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="34"/>
             <Setter Property="MinWidth" Value="92"/>
+            <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="14,6"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -70,17 +71,15 @@
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
                                 CornerRadius="10">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.92"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.85"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -89,10 +88,10 @@
         </Style>
     </Page.Resources>
 
-    <Grid Margin="20">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="14"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -101,164 +100,120 @@
                 BorderBrush="{DynamicResource CardBorder}"
                 BorderThickness="1"
                 CornerRadius="12"
-                Padding="14">
-            <Grid VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="18"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+                Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="14"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource TopTabButtonStyle}" Tag="table" Click="OnClickTabTable">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0"/>
-                            <TextBlock Text="재고표"/>
-                        </StackPanel>
-                    </Button>
+                <DockPanel Grid.Row="0">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <Button Style="{StaticResource TopTabButtonStyle}" Tag="table" Click="OnClickTabTable">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📋" Margin="0,0,6,0"/>
+                                <TextBlock Text="재고표"/>
+                            </StackPanel>
+                        </Button>
 
-                    <Button Style="{StaticResource TopTabButtonStyle}" Tag="manual" Margin="0" Click="OnClickTabManual">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0"/>
-                            <TextBlock Text="수기입력"/>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                        <Button Style="{StaticResource TopTabButtonStyle}" Tag="manual" Margin="0" Click="OnClickTabManual">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📝" Margin="0,0,6,0"/>
+                                <TextBlock Text="수기입력"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
 
-                <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorder}" Margin="8,2"/>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <TextBlock VerticalAlignment="Center"
+                                   Margin="0,0,8,0"
+                                   Foreground="#666666"
+                                   Text="{Binding StatusText}"/>
+                    </StackPanel>
+                </DockPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="기간" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-                    <CheckBox x:Name="AllDatesCheckBox"
-                              Content="전체기간"
-                              IsChecked="{Binding IsAllDates}"
-                              VerticalAlignment="Center"
-                              Margin="0,0,10,0"/>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="기간 시작일" Margin="0,0,0,4"/>
+                        <DatePicker Width="140"
+                                    SelectedDate="{Binding DateFrom, Mode=TwoWay}"/>
+                    </StackPanel>
 
-                    <DatePicker x:Name="DateFromPicker"
-                                Height="34"
-                                Width="120"
-                                SelectedDate="{Binding DateFrom}"
-                                IsEnabled="{Binding IsAllDates, Converter={StaticResource InverseBoolConverter}}"
-                                SelectedDateFormat="Short"
-                                Margin="0,0,6,0"/>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="기간 종료일" Margin="0,0,0,4"/>
+                        <DatePicker Width="140"
+                                    SelectedDate="{Binding DateTo, Mode=TwoWay}"/>
+                    </StackPanel>
 
-                    <TextBlock Text="~" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="품목 필터" Margin="0,0,0,4"/>
+                        <ComboBox Width="180"
+                                  ItemsSource="{Binding ItemOptions}"
+                                  SelectedItem="{Binding SelectedItem, Mode=TwoWay}"/>
+                    </StackPanel>
 
-                    <DatePicker x:Name="DateToPicker"
-                                Height="34"
-                                Width="120"
-                                SelectedDate="{Binding DateTo}"
-                                IsEnabled="{Binding IsAllDates, Converter={StaticResource InverseBoolConverter}}"
-                                SelectedDateFormat="Short"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="7" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ComboBox x:Name="ItemComboBox"
-                              Height="34"
-                              Width="160"
-                              MinWidth="160"
-                              ItemsSource="{Binding ItemOptions}"
-                              SelectedItem="{Binding SelectedItem}"/>
-
-                    <Border Width="12" Background="Transparent"/>
-
-                    <Button Style="{StaticResource ActionButtonStyle}"
-                            Background="{DynamicResource BtnBlue}"
-                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
-                            Click="OnClickRefresh">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0"/>
-                            <TextBlock Text="검색"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Border Width="10" Background="Transparent"/>
-
-                    <Button Style="{StaticResource ActionButtonStyle}"
-                            Background="{DynamicResource BtnRed}"
-                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
-                            Click="OnClickDeleteSelected">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0"/>
-                            <TextBlock Text="정리"/>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-
-                <!-- Status area -->
-                <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0">
-                    <ProgressBar Width="120" Height="10" IsIndeterminate="True" Margin="0,0,10,0">
-                        <ProgressBar.Style>
-                            <Style TargetType="ProgressBar">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ProgressBar.Style>
-                    </ProgressBar>
-
-                    <TextBlock Text="{Binding StatusText}" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="9" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <Border Background="#F4F6F6" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
-                            CornerRadius="10" Padding="10,6" Margin="0,0,10,0">
-                        <TextBlock Text="{Binding ZoomText}" FontWeight="SemiBold"/>
+                    <Border Grid.Column="6"
+                            Background="#F9F6F0"
+                            BorderBrush="#E2D4BD"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="10,8">
+                        <TextBlock TextWrapping="Wrap"
+                                   Foreground="#6B5B45">
+                            재고표 탭은 1차 릴리즈 기준 조회 전용입니다. 변경은 수기입력 탭에서 반영합니다.
+                        </TextBlock>
                     </Border>
 
-                    <Button Style="{StaticResource ActionButtonStyle}"
-                            Background="{DynamicResource BtnGreen}"
-                            MinWidth="150"
+                    <Button Grid.Column="8"
+                         Style="{StaticResource ActionButtonStyle}"
+                         Background="#607D8B"
+                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                         Click="OnClickSearch">
+                            조회
+                    </Button>
+
+                    <Button Grid.Column="10"
+                            Style="{StaticResource ActionButtonStyle}"
+                            Background="#8C6A3B"
                             IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
                             Click="OnClickSync">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0"/>
-                            <TextBlock Text="E-Count 동기화"/>
-                        </StackPanel>
+                        ERP 동기화
                     </Button>
-                </StackPanel>
+
+                    <Button Grid.Column="12"
+                            Style="{StaticResource ActionButtonStyle}"
+                            Background="#9E9E9E"
+                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                            Click="OnClickDeleteSelected">
+                        선택정리
+                    </Button>
+                </Grid>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="0,14,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="70"/>
-                <ColumnDefinition Width="70"/>
-                <ColumnDefinition Width="140"/>
-                <ColumnDefinition Width="90"/>
-                <ColumnDefinition Width="180"/>
-                <ColumnDefinition Width="140"/>
-                <ColumnDefinition Width="140"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <TextBlock Grid.Column="0" Text="구분" Opacity="0.6"/>
-            <TextBlock Grid.Column="1" Text="선택" Opacity="0.6"/>
-            <TextBlock Grid.Column="2" Text="날짜" Opacity="0.6"/>
-            <TextBlock Grid.Column="3" Text="번호" Opacity="0.6"/>
-            <TextBlock Grid.Column="4" Text="품목" Opacity="0.6"/>
-            <TextBlock Grid.Column="5" Text="품목코드" Opacity="0.6"/>
-            <TextBlock Grid.Column="6" Text="기말재고" Opacity="0.6"/>
-            <TextBlock Grid.Column="7" Text="비고" Opacity="0.6"/>
-        </Grid>
-
-        <Grid Grid.Row="2" Margin="0,8,0,0">
+        <Grid Grid.Row="2">
             <Grid x:Name="InventoryTablePanel">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="180"/>
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0"
@@ -278,13 +233,11 @@
                                   AutoGenerateColumns="False"
                                   CanUserAddRows="False"
                                   CanUserDeleteRows="False"
-                                  IsReadOnly="False"
+                                  IsReadOnly="True"
                                   HeadersVisibility="Column"
                                   SelectionUnit="CellOrRowHeader"
                                   GridLinesVisibility="Horizontal"
                                   RowHeight="34"
-                                  BeginningEdit="InventoryGrid_BeginningEdit"
-                                  CellEditEnding="InventoryGrid_CellEditEnding"
                                   EnableRowVirtualization="True"
                                   EnableColumnVirtualization="True"
                                   VirtualizingPanel.IsVirtualizing="True"
@@ -304,29 +257,18 @@
                                 </Style>
                             </DataGrid.RowStyle>
 
-                            <DataGrid.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="편집(현재 셀)" Click="OnContextEdit"/>
-                                </ContextMenu>
-                            </DataGrid.ContextMenu>
-
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="구분" Width="60" IsReadOnly="True"
-                                                    Binding="{Binding SourceIcon}"/>
-                                <DataGridCheckBoxColumn Header="선택" Width="60"
-                                                        Binding="{Binding IsSelected, Mode=TwoWay}"/>
-                                <DataGridTextColumn Header="날짜" Width="110"
-                                                    Binding="{Binding Date, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                <DataGridTextColumn Header="번호" Width="80" IsReadOnly="True"
-                                                    Binding="{Binding No}"/>
-                                <DataGridTextColumn Header="품목" Width="220"
-                                                    Binding="{Binding ItemName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                <DataGridTextColumn Header="품목코드" Width="120"
-                                                    Binding="{Binding ItemCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                <DataGridTextColumn Header="기말재고" Width="120"
-                                                    Binding="{Binding Qty, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat=N2}"/>
-                                <DataGridTextColumn Header="비고" Width="*"
-                                                    Binding="{Binding Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                <DataGridTextColumn Header="구분" Width="60" IsReadOnly="True" Binding="{Binding SourceIcon}"/>
+                                <DataGridCheckBoxColumn Header="선택" Width="60" IsReadOnly="False" Binding="{Binding IsSelected, Mode=TwoWay}"/>
+                                <DataGridTextColumn Header="날짜" Width="110" IsReadOnly="True" Binding="{Binding Date}"/>
+                                <DataGridTextColumn Header="번호" Width="80" IsReadOnly="True" Binding="{Binding No}"/>
+                                <DataGridTextColumn Header="창고" Width="80" IsReadOnly="True" Binding="{Binding WarehouseCode}"/>
+                                <DataGridTextColumn Header="품목" Width="200" IsReadOnly="True" Binding="{Binding ItemName}"/>
+                                <DataGridTextColumn Header="품목코드" Width="120" IsReadOnly="True" Binding="{Binding ItemCode}"/>
+                                <DataGridTextColumn Header="기말재고" Width="120" IsReadOnly="True" Binding="{Binding Qty, StringFormat=N2}"/>
+                                <DataGridTextColumn Header="수기조정자" Width="120" IsReadOnly="True" Binding="{Binding ManualLastBy}"/>
+                                <DataGridTextColumn Header="수기조정시각" Width="180" IsReadOnly="True" Binding="{Binding ManualLastAt}"/>
+                                <DataGridTextColumn Header="비고" Width="*" IsReadOnly="True" Binding="{Binding Note}"/>
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -342,38 +284,62 @@
                                 </Style>
                             </Border.Style>
 
-                            <Border Width="260" Padding="16" Background="#FFFFFF" CornerRadius="12" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="260"
+                                    Padding="16"
+                                    Background="#FFFFFF"
+                                    CornerRadius="12"
+                                    BorderBrush="{DynamicResource CardBorder}"
+                                    BorderThickness="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
                                 <StackPanel>
-                                    <TextBlock Text="동기화 진행 중..." FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10"/>
-                                    <ProgressBar Height="10" IsIndeterminate="True" Margin="0,0,0,10"/>
-                                    <TextBlock Text="{Binding StatusText}" Opacity="0.75" TextWrapping="Wrap"/>
+                                    <TextBlock Text="처리 중..."
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Margin="0,8,0,0"
+                                               Text="{Binding StatusText}"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
                         </Border>
                     </Grid>
                 </Border>
 
-                <Expander Grid.Row="1" Margin="0,10,0,0" IsExpanded="True">
-                    <Expander.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="수정 이력" FontWeight="SemiBold"/>
-                            <TextBlock Text=" (재고표에서 수정 시 자동 기록, 이전값/새값/시간)" Opacity="0.6" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Expander.Header>
+                <Border Grid.Row="2"
+                        Background="{DynamicResource CardBg}"
+                        BorderBrush="{DynamicResource CardBorder}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                    <Border Background="{DynamicResource CardBg}"
-                            BorderBrush="{DynamicResource CardBorder}"
-                            BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="10">
-                        <DataGrid ItemsSource="{Binding EditLogs}"
+                        <DockPanel Grid.Row="0">
+                            <TextBlock Text="편집 로그"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+
+                            <TextBlock DockPanel.Dock="Right"
+                                       VerticalAlignment="Center"
+                                       Foreground="#777777"
+                                       Text="현재 탭은 조회 전용이며 체크박스 선택만 가능합니다."/>
+                        </DockPanel>
+
+                        <DataGrid Grid.Row="2"
+                                  ItemsSource="{Binding EditLogs}"
                                   AutoGenerateColumns="False"
                                   CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
                                   IsReadOnly="True"
                                   HeadersVisibility="Column"
-                                  RowHeight="30"
-                                  MinHeight="160">
+                                  GridLinesVisibility="Horizontal"
+                                  RowHeight="32">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="시간(PC)" Width="170" Binding="{Binding EditedAtText}"/>
                                 <DataGridTextColumn Header="소스" Width="70" Binding="{Binding SourceText}"/>
@@ -385,8 +351,8 @@
                                 <DataGridTextColumn Header="새값" Width="*" Binding="{Binding NewValue}"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                    </Border>
-                </Expander>
+                    </Grid>
+                </Border>
             </Grid>
 
             <Frame x:Name="ManualInputFrame"

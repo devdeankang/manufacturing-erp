@@ -1,6 +1,7 @@
 ﻿#nullable enable
-using PaperGreen.Domain.Inventory;
-using PaperGreen.Infrastructure.ECount;
+using PaperGreen.Application.Inventory;
+using PaperGreen.Infrastructure.InventoryApi;
+using PaperGreen.Wpf.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -13,20 +14,31 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Threading;
+using WpfApplication = System.Windows.Application;
 
 namespace PaperGreen.Wpf.ViewModels.Inventory
 {
+    public enum ManualInputMode
+    {
+        SaleDeduct = 0,
+        SetStock = 1
+    }
+
     public class InventoryMainViewModel : INotifyPropertyChanged
     {
-        private bool _isApplyingSync;
-        private readonly IInventoryErpProvider _erpProvider;
+        private bool _isInitializing;
+        private bool _isReloading;
+        private bool _isSubmitting;
+
+        private readonly IInventoryCentralRepository _central;
 
         public ObservableCollection<InventoryRow> Rows { get; } = new();
         public ObservableCollection<InventoryRow> ManualRows { get; } = new();
         public ObservableCollection<string> ItemOptions { get; } = new();
+        public ObservableCollection<InventoryWarehouseOption> WarehouseOptions { get; } = new();
         public ObservableCollection<InventoryEditLog> EditLogs { get; } = new();
 
-        private bool _isInitializing;
+        public ICollectionView RowsView { get; private set; } = null!;
 
         private bool _isAllDates = false;
         public bool IsAllDates
@@ -37,9 +49,6 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 if (_isAllDates == value) return;
                 _isAllDates = value;
                 OnPropertyChanged();
-
-                if (_isInitializing || _isApplyingSync) return;
-                ApplyFilter();
             }
         }
 
@@ -52,9 +61,6 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 if (_dateFrom?.Date == value?.Date) return;
                 _dateFrom = value?.Date;
                 OnPropertyChanged();
-
-                if (_isInitializing || _isApplyingSync) return;
-                if (!IsAllDates) ApplyFilter();
             }
         }
 
@@ -67,9 +73,6 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 if (_dateTo?.Date == value?.Date) return;
                 _dateTo = value?.Date;
                 OnPropertyChanged();
-
-                if (_isInitializing || _isApplyingSync) return;
-                if (!IsAllDates) ApplyFilter();
             }
         }
 
@@ -83,23 +86,23 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 _selectedItem = value;
                 OnPropertyChanged();
 
-                if (_isInitializing || _isApplyingSync) return;
+                if (_isInitializing) return;
                 ApplyFilter();
             }
         }
 
-        private bool _isBusy;
-        public bool IsBusy
-        {
-            get => _isBusy;
-            set { if (_isBusy == value) return; _isBusy = value; OnPropertyChanged(); }
-        }
+        public bool IsBusy => _isReloading || _isSubmitting;
 
         private string _statusText = "";
         public string StatusText
         {
             get => _statusText;
-            set { if (_statusText == value) return; _statusText = value; OnPropertyChanged(); }
+            set
+            {
+                if (_statusText == value) return;
+                _statusText = value;
+                OnPropertyChanged();
+            }
         }
 
         private double _zoom = 1.0;
@@ -115,20 +118,51 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 OnPropertyChanged(nameof(ZoomText));
             }
         }
+
         public string ZoomText => $"{(int)(Zoom * 100)}%";
 
-        public ICollectionView RowsView { get; private set; } = null!;
+        public string ClientId { get; private set; } =
+            (Environment.GetEnvironmentVariable("PG_CLIENT_ID") ?? "").Trim();
 
-        public InventoryMainViewModel(IInventoryErpProvider erpProvider)
+        public string WorkerName { get; set; } =
+            (Environment.GetEnvironmentVariable("PG_WORKER") ?? "").Trim();
+
+        private ManualInputMode _manualMode = ManualInputMode.SaleDeduct;
+        public ManualInputMode ManualMode
         {
-            _erpProvider = erpProvider;
+            get => _manualMode;
+            set
+            {
+                if (_manualMode == value) return;
+                _manualMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ManualModeText));
+            }
+        }
+
+        public string ManualModeText =>
+            ManualMode == ManualInputMode.SaleDeduct
+                ? "미등록 판매 차감 (저장 시 음수 반영)"
+                : "현재재고 등록/정정 (입력값 = 최종 재고값)";
+
+        public InventoryMainViewModel(IInventoryCentralRepository central)
+        {
+            _central = central ?? throw new ArgumentNullException(nameof(central));
+
+            if (string.IsNullOrWhiteSpace(ClientId))
+                ClientId = Environment.MachineName;
+
+            if (string.IsNullOrWhiteSpace(WorkerName))
+                WorkerName = Environment.UserName;
 
             _isInitializing = true;
 
             ItemOptions.Clear();
             ItemOptions.Add("전체품목");
-
             _selectedItem = "전체품목";
+
+            LoadWarehouseOptions();
+
             _isAllDates = false;
             _dateFrom = DateTime.Today;
             _dateTo = DateTime.Today;
@@ -138,37 +172,465 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             _isInitializing = false;
 
             ApplyFilter();
+            StatusText = "초기화 완료";
+        }
+
+        public void LoadWarehouseOptions()
+        {
+            InventoryWarehouseCatalogLoader.EnsureSeedFileExists();
+
+            WarehouseOptions.Clear();
+
+            foreach (var option in InventoryWarehouseCatalogLoader.Load())
+                WarehouseOptions.Add(option);
+
+            OnPropertyChanged(nameof(WarehouseOptions));
+        }
+
+        private static string ToBaseDateString(DateTime dt)
+            => dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        private static string ToRowDateString(DateTime dt)
+            => dt.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+        private void RefreshBusyState()
+        {
+            OnPropertyChanged(nameof(IsBusy));
+        }
+
+        private async Task SetReloadingAsync(bool value)
+        {
+            await RunOnUiAsync(() =>
+            {
+                if (_isReloading == value) return;
+                _isReloading = value;
+                RefreshBusyState();
+            }).ConfigureAwait(false);
+        }
+
+        private async Task SetSubmittingAsync(bool value)
+        {
+            await RunOnUiAsync(() =>
+            {
+                if (_isSubmitting == value) return;
+                _isSubmitting = value;
+                RefreshBusyState();
+            }).ConfigureAwait(false);
+        }
+
+        public Task ReloadBaseDateAsync(CancellationToken ct = default)
+        {
+            return ReloadBaseDateAsync(showErrorDialog: true, ct: ct);
+        }
+
+        public async Task ReloadBaseDateAsync(bool showErrorDialog, CancellationToken ct = default)
+        {
+            if (_isReloading) return;
+
+            var fromDt = (DateFrom ?? DateTime.Today).Date;
+            var toDt = (DateTo ?? fromDt).Date;
+
+            if (fromDt > toDt)
+            {
+                await RunOnUiAsync(() =>
+                {
+                    StatusText = "조회 실패 (기간 오류)";
+
+                    if (!showErrorDialog) return;
+
+                    MessageBox.Show(
+                        "조회 시작일은 종료일보다 클 수 없습니다.",
+                        "기간 입력 오류",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }).ConfigureAwait(false);
+
+                return;
+            }
+
+            var dateFrom = ToBaseDateString(fromDt);
+            var dateTo = ToBaseDateString(toDt);
+
+            await SetReloadingAsync(true).ConfigureAwait(false);
+            await RunOnUiAsync(() => StatusText = $"중앙DB 조회 중.. ({dateFrom} ~ {dateTo})").ConfigureAwait(false);
+
+            try
+            {
+                var rows = await _central.QueryAsync(dateFrom, dateTo, whCd: null, itemCode: null, ct: ct).ConfigureAwait(false);
+
+                await RunOnUiAsync(() =>
+                {
+                    Rows.Clear();
+                    ItemOptions.Clear();
+                    ItemOptions.Add("전체품목");
+
+                    var i = 1;
+                    foreach (var r in rows)
+                    {
+                        var mapped = MapSnapshotToRow(r, i++);
+                        Rows.Add(mapped);
+                        AddItemOptionIfMissing(mapped.ItemCode);
+                    }
+
+                    ApplyFilter();
+                    StatusText = $"조회 완료 (기간: {dateFrom} ~ {dateTo}, 행: {Rows.Count})";
+                }).ConfigureAwait(false);
+            }
+            catch (InventoryApiTimeoutException tex)
+            {
+                await RunOnUiAsync(() =>
+                {
+                    StatusText = $"조회 시간 초과 ({tex.TimeoutSeconds}초)";
+                    if (!showErrorDialog) return;
+
+                    MessageBox.Show(
+                        "중앙DB 조회 시간이 초과되었습니다.\n\n" +
+                        $"요청 경로: {tex.Path}\n" +
+                        $"타임아웃: {tex.TimeoutSeconds}초\n\n" +
+                        "1. Inventory API 서버 실행 여부\n" +
+                        "2. API 서버의 Supabase/Postgres 연결 여부\n" +
+                        "3. 필요 시 PG_INVENTORY_API_TIMEOUT_SECONDS 확대",
+                        "중앙DB 조회 시간 초과",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await RunOnUiAsync(() =>
+                {
+                    StatusText = "조회 취소됨";
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                await RunOnUiAsync(() =>
+                {
+                    StatusText = "조회 실패 (오류 발생)";
+                    if (!showErrorDialog) return;
+
+                    MessageBox.Show(ex.ToString(), "중앙DB 조회 실패", MessageBoxButton.OK, MessageBoxImage.Error);
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                await SetReloadingAsync(false).ConfigureAwait(false);
+            }
+        }
+
+        private InventoryRow MapSnapshotToRow(InventorySnapshotDto dto, int no)
+        {
+            var dt = DateTime.TryParse(dto.BaseDate, out var parsed)
+                ? parsed.Date
+                : (DateFrom ?? DateTime.Today).Date;
+
+            var isManual = dto.IsManual == true
+                           || string.Equals(dto.Source, "manual", StringComparison.OrdinalIgnoreCase);
+
+            return new InventoryRow
+            {
+                No = no,
+                Date = ToRowDateString(dt),
+                WarehouseCode = dto.WhCd ?? "",
+                ItemCode = dto.ItemCode ?? "",
+                ItemName = dto.ItemCode ?? "",
+                Qty = dto.Qty,
+                Note = dto.Remark ?? "",
+                IsManual = isManual,
+                IsEdited = false,
+                IsSelected = false,
+                SnapshotId = dto.SnapshotId,
+                Version = dto.Version,
+                ManualLastBy = dto.ManualLastBy,
+                ManualLastAt = dto.ManualLastAt
+            };
+        }
+
+        public void AddEmptyManualRow()
+        {
+            var defaultWarehouseCode = WarehouseOptions.FirstOrDefault()?.Code ?? "";
+
+            ManualRows.Add(new InventoryRow
+            {
+                IsSelected = false,
+                IsManual = true,
+                Date = ToRowDateString((DateFrom ?? DateTime.Today).Date),
+                WarehouseCode = defaultWarehouseCode,
+                ItemName = "",
+                ItemCode = "",
+                Qty = 0,
+                Note = "",
+                RequestId = Guid.NewGuid().ToString("N")
+            });
+        }
+
+        public void RemoveSelectedManualRows()
+        {
+            var selected = ManualRows.Where(x => x.IsSelected).ToList();
+            if (selected.Count == 0) return;
+
+            foreach (var row in selected)
+                ManualRows.Remove(row);
+        }
+
+        public void ClearManualRows()
+        {
+            ManualRows.Clear();
+        }
+
+        public int CountManualConflictRows()
+        {
+            return ManualRows.Count(x => x.HasConflict);
+        }
+
+        public void ClearConflictRows()
+        {
+            foreach (var row in ManualRows.Where(x => x.HasConflict))
+                row.ClearConflict();
+        }
+
+        public void ApplyServerQtyToConflictRows()
+        {
+            foreach (var row in ManualRows.Where(x => x.HasConflict && x.ServerQty.HasValue))
+            {
+                row.Qty = Math.Abs(row.ServerQty.Value);
+                row.ExpectedVersion = row.ServerVersion;
+                row.ClearConflict();
+            }
+        }
+
+        public Task SubmitManualRowsAsync(CancellationToken ct = default)
+        {
+            var snapshot = ManualRows.ToArray();
+            return SubmitManualRowsCoreAsync(snapshot, ct);
+        }
+
+        public Task RetryConflictRowsAsync(CancellationToken ct = default)
+        {
+            var snapshot = ManualRows.Where(x => x.HasConflict).ToArray();
+            return SubmitManualRowsCoreAsync(snapshot, ct);
+        }
+
+        private async Task SubmitManualRowsCoreAsync(InventoryRow[] snapshot, CancellationToken ct)
+        {
+            if (_isSubmitting || _isReloading) return;
+
+            if (snapshot.Length == 0)
+            {
+                MessageBox.Show("처리할 수기입력 행이 없습니다.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var baseDt = (DateFrom ?? DateTime.Today).Date;
+            var baseDate = ToBaseDateString(baseDt);
+
+            NormalizeManualRows(snapshot);
+            ClearManualConflicts(snapshot);
+
+            var validationError = ValidateManualRows(snapshot);
+            if (!string.IsNullOrWhiteSpace(validationError))
+            {
+                MessageBox.Show(validationError, "입력 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            await SetSubmittingAsync(true).ConfigureAwait(false);
+            await RunOnUiAsync(() => StatusText = "수기입력 저장 중..").ConfigureAwait(false);
+
+            try
+            {
+                var successCount = 0;
+                var duplicateCount = 0;
+                var conflictCount = 0;
+                var failedCount = 0;
+
+                foreach (var row in snapshot)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    var deltaQty = ManualMode == ManualInputMode.SetStock
+                        ? row.Qty
+                        : -Math.Abs(row.Qty);
+
+                    var command = new ManualAdjustCommandDto
+                    {
+                        BaseDate = baseDate,
+                        WhCd = row.WarehouseCode,
+                        ItemCode = row.ItemCode,
+                        DeltaQty = deltaQty,
+                        Worker = WorkerName,
+                        ExpectedVersion = row.ExpectedVersion ?? row.Version,
+                        Reason = ManualMode == ManualInputMode.SetStock ? "WPF_SET_STOCK" : "WPF_SALE_DEDUCT",
+                        Note = string.IsNullOrWhiteSpace(row.Note) ? null : row.Note.Trim(),
+                        ClientId = ClientId,
+                        RequestId = string.IsNullOrWhiteSpace(row.RequestId)
+                            ? Guid.NewGuid().ToString("N")
+                            : row.RequestId
+                    };
+
+                    try
+                    {
+                        var result = await _central.ManualAdjustAsync(command, ct).ConfigureAwait(false);
+
+                        if (result.Duplicated)
+                        {
+                            duplicateCount++;
+                            ApplyManualAdjustSuccess(row, result);
+                            continue;
+                        }
+
+                        successCount++;
+                        ApplyManualAdjustSuccess(row, result);
+                    }
+                    catch (InventoryApiConflictException cex)
+                    {
+                        conflictCount++;
+                        MarkConflict(row, cex, "버전 충돌");
+                    }
+                    catch (Exception ex)
+                    {
+                        failedCount++;
+                        row.SetConflict(ex.Message, null, null);
+                    }
+                }
+
+                var needReload = successCount > 0 || duplicateCount > 0;
+                if (needReload)
+                {
+                    await ReloadBaseDateAsync(showErrorDialog: true, ct: ct).ConfigureAwait(false);
+                }
+
+                await RunOnUiAsync(() =>
+                {
+                    StatusText = $"수기입력 처리 완료 (성공 {successCount}, 중복 {duplicateCount}, 충돌 {conflictCount}, 실패 {failedCount})";
+
+                    MessageBox.Show(
+                        $"성공: {successCount}\n중복: {duplicateCount}\n충돌: {conflictCount}\n실패: {failedCount}",
+                        "수기입력 결과",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await RunOnUiAsync(() =>
+                {
+                    StatusText = "수기입력 취소됨";
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                await SetSubmittingAsync(false).ConfigureAwait(false);
+            }
+        }
+
+        private void NormalizeManualRows(IEnumerable<InventoryRow> rows)
+        {
+            foreach (var row in rows)
+            {
+                row.ItemCode = (row.ItemCode ?? string.Empty).Trim();
+                row.ItemName = (row.ItemName ?? string.Empty).Trim();
+                row.WarehouseCode = (row.WarehouseCode ?? string.Empty).Trim();
+                row.Note = (row.Note ?? string.Empty).Trim();
+                row.RequestId = string.IsNullOrWhiteSpace(row.RequestId)
+                    ? Guid.NewGuid().ToString("N")
+                    : row.RequestId!.Trim();
+            }
+        }
+
+        private static void ClearManualConflicts(IEnumerable<InventoryRow> rows)
+        {
+            foreach (var row in rows)
+                row.ClearConflict();
+        }
+
+        private string? ValidateManualRows(IEnumerable<InventoryRow> rows)
+        {
+            var list = rows.ToList();
+            if (list.Count == 0) return null;
+
+            foreach (var row in list)
+            {
+                if (string.IsNullOrWhiteSpace(row.WarehouseCode))
+                    return "창고코드는 필수입니다.";
+
+                if (string.IsNullOrWhiteSpace(row.ItemCode))
+                    return "품목코드는 필수입니다.";
+
+                if (row.Qty < 0)
+                    return "수량은 0 이상으로 입력해주세요.";
+            }
+
+            return null;
+        }
+
+        public async Task RunErpSyncAsync(CancellationToken ct = default)
+        {
+            if (_isReloading || _isSubmitting) return;
+
+            await SetReloadingAsync(true).ConfigureAwait(false);
+            await RunOnUiAsync(() => StatusText = "E-count 동기화는 아직 연결 전입니다.").ConfigureAwait(false);
+
+            try
+            {
+                await Task.Delay(400, ct).ConfigureAwait(false);
+
+                await RunOnUiAsync(() =>
+                {
+                    MessageBox.Show(
+                        "현재 빌드에서는 E-count 동기화가 아직 연결되지 않았습니다.\n조회/수기입력 UI와 중앙DB 연동이 우선 구현 대상입니다.",
+                        "안내",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                await SetReloadingAsync(false).ConfigureAwait(false);
+            }
+        }
+
+        private static void ApplyManualAdjustSuccess(InventoryRow row, ManualAdjustResultDto result)
+        {
+            row.ClearConflict();
+            row.SnapshotId = result.SnapshotId ?? row.SnapshotId;
+            row.Version = result.Version ?? row.Version;
+            row.ExpectedVersion = result.Version ?? row.ExpectedVersion;
+        }
+
+        private static void MarkConflict(InventoryRow row, InventoryApiConflictException ex, string fallbackMessage)
+        {
+            var current = ex.Current;
+
+            row.SetConflict(fallbackMessage, current?.Qty, current?.Version);
+
+            if (current != null)
+            {
+                row.Version = current.Version;
+                row.ExpectedVersion = current.Version;
+            }
+        }
+
+        private async Task<InventorySnapshotDto?> GetCurrentSnapshotAsync(string baseDate, string whCd, string itemCode, CancellationToken ct)
+        {
+            var rows = await _central.QueryAsync(
+                baseDate,
+                baseDate,
+                whCd: string.IsNullOrWhiteSpace(whCd) ? null : whCd,
+                itemCode: itemCode,
+                ct: ct).ConfigureAwait(false);
+
+            return rows.FirstOrDefault();
         }
 
         public void ApplyFilter()
         {
-            if (_isApplyingSync) return;
             if (RowsView == null) return;
-
-            ApplyFilter_NoRefresh();
-            RowsView.Refresh();
-        }
-
-        public void ApplyFilter_NoRefresh()
-        {
-            if (RowsView == null) return;
-
             var itemFilter = SelectedItem ?? "전체품목";
 
             RowsView.Filter = obj =>
             {
                 if (obj is not InventoryRow r) return false;
-
-                if (!IsAllDates)
-                {
-                    var (from, to) = GetDateRangeOrFallbackToday();
-
-                    if (!TryParseRowDate(r.Date, out var rowDate))
-                        return false;
-
-                    if (rowDate < from || rowDate > to)
-                        return false;
-                }
 
                 if (string.IsNullOrWhiteSpace(itemFilter) || itemFilter == "전체품목")
                     return true;
@@ -176,230 +638,46 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 return (r.ItemName?.Contains(itemFilter, StringComparison.OrdinalIgnoreCase) ?? false)
                        || (r.ItemCode?.Contains(itemFilter, StringComparison.OrdinalIgnoreCase) ?? false);
             };
+
+            RowsView.Refresh();
         }
 
-        private (DateTime from, DateTime to) GetDateRangeOrFallbackToday()
+        private void AddItemOptionIfMissing(string? itemCodeOrName)
         {
-            var from = (DateFrom ?? DateTime.Today).Date;
-            var to = (DateTo ?? from).Date;
-
-            if (from > to)
-                (from, to) = (to, from);
-
-            return (from, to);
+            var name = (itemCodeOrName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(name)) return;
+            if (name == "전체품목") return;
+            if (ItemOptions.Contains(name)) return;
+            ItemOptions.Add(name);
         }
 
-        private bool TryParseRowDate(string? yyyymmdd, out DateTime dt)
+        public int SelectedCount() => Rows.Count(r => r.IsSelected);
+
+        public void DeleteSelectedRows()
         {
-            dt = default;
-            if (string.IsNullOrWhiteSpace(yyyymmdd)) return false;
+            var targets = Rows.Where(r => r.IsSelected).ToList();
+            if (targets.Count == 0) return;
 
-            if (DateTime.TryParseExact(yyyymmdd.Trim(), "yyyyMMdd", null, DateTimeStyles.None, out var exact))
-            {
-                dt = exact.Date;
-                return true;
-            }
+            foreach (var r in targets)
+                Rows.Remove(r);
 
-            if (DateTime.TryParse(yyyymmdd.Trim(), out var parsed))
-            {
-                dt = parsed.Date;
-                return true;
-            }
-
-            return false;
+            ReindexRows();
+            ApplyFilter();
+            StatusText = $"선택된 {targets.Count}개 행을 정리했습니다.";
         }
 
-        public async Task RunErpSyncAsync(CancellationToken ct = default)
+        private void ReindexRows()
         {
-            if (IsBusy) return;
-
-            IsBusy = true;
-            StatusText = "E-Count 동기화 중..";
-
-            try
-            {
-                var plan = await BuildErpSyncPlanAsync(ct).ConfigureAwait(false);
-
-                var choiceByKey = new Dictionary<string, ConflictChoice>();
-                foreach (var c in plan.Conflicts)
-                    choiceByKey[c.Key] = c.DefaultChoice;
-
-                await ApplyErpSyncPlanAsync(plan, choiceByKey, ct).ConfigureAwait(false);
-
-                await RunOnUiAsync(() =>
-                {
-                    StatusText = $"동기화 완료 (ERP 반영: {plan.IncomingErpRows.Count} / 충돌: {plan.Conflicts.Count})";
-                }).ConfigureAwait(false);
-            }
-            catch (ECountApiException ex)
-            {
-                var msg =
-                    "E-Count 동기화에 실패했습니다.\n\n" +
-                    $"Message: {ex.Message}\n" +
-                    (string.IsNullOrWhiteSpace(ex.TraceId) ? "" : $"TraceId: {ex.TraceId}\n") +
-                    "\n" +
-                    (string.IsNullOrWhiteSpace(ex.RawJson) ? "" : $"Response:\n{ex.RawJson}");
-
-                await RunOnUiAsync(() =>
-                {
-                    StatusText = "동기화 실패 (오류 발생)";
-                    ShowSyncFailDialog(msg);
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                await RunOnUiAsync(() =>
-                {
-                    StatusText = "동기화 실패 (오류 발생)";
-                    ShowSyncFailDialog(ex.ToString());
-                }).ConfigureAwait(false);
-            }
-            finally
-            {
-                await RunOnUiAsync(() => IsBusy = false).ConfigureAwait(false);
-            }
+            for (int i = 0; i < Rows.Count; i++)
+                Rows[i].No = i + 1;
         }
 
-        private void ShowSyncFailDialog(string message)
+        private Task RunOnUiAsync(Action action)
         {
-            MessageBox.Show(message, "동기화 실패", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
+            if (action == null) throw new ArgumentNullException(nameof(action));
 
-        public async Task<ErpSyncPlan> BuildErpSyncPlanAsync(CancellationToken ct = default)
-        {
-            var plan = new ErpSyncPlan();
-
-            var incoming = await FetchErpRowsByDateRangeAsync(ct).ConfigureAwait(false);
-
-            foreach (var r in incoming)
-            {
-                r.IsManual = false;
-                r.IsEdited = false;
-                r.Date = NormalizeDate(r.Date);
-
-                var key = MakeKey(r);
-                plan.IncomingKeys.Add(key);
-                plan.IncomingErpRows.Add(r);
-            }
-
-            var localSnapshot = await RunOnUiAsync(() =>
-            {
-                return Rows
-                    .Where(x => x.IsManual || x.IsEdited)
-                    .ToList();
-            }).ConfigureAwait(false);
-
-            var localByKey = localSnapshot
-                .GroupBy(MakeKey)
-                .ToDictionary(g => g.Key, g => g.First());
-
-            foreach (var erpRow in plan.IncomingErpRows)
-            {
-                var key = MakeKey(erpRow);
-                if (localByKey.TryGetValue(key, out var local))
-                {
-                    plan.Conflicts.Add(new SyncConflict
-                    {
-                        Key = key,
-                        Erp = erpRow,
-                        Local = local
-                    });
-                }
-            }
-
-            return plan;
-        }
-
-        public async Task ApplyErpSyncPlanAsync(
-            ErpSyncPlan plan,
-            Dictionary<string, ConflictChoice> choiceByKey,
-            CancellationToken ct = default)
-        {
-            await RunOnUiAsync(() => ApplyErpSyncPlanCoreAsync(plan, choiceByKey, ct)).ConfigureAwait(false);
-        }
-
-        private async Task ApplyErpSyncPlanCoreAsync(
-            ErpSyncPlan plan,
-            Dictionary<string, ConflictChoice> choiceByKey,
-            CancellationToken ct)
-        {
-            _isApplyingSync = true;
-
-            try
-            {
-                StatusText = "동기화 적용 중..";
-
-                if (RowsView == null)
-                    RowsView = CollectionViewSource.GetDefaultView(Rows);
-
-                var incomingKeys = plan.IncomingKeys is HashSet<string> hs
-                    ? hs
-                    : new HashSet<string>(plan.IncomingKeys);
-
-                var conflictKeys = plan.Conflicts.Select(c => c.Key).ToHashSet();
-                ApplyFilter_NoRefresh();
-
-                for (int i = Rows.Count - 1; i >= 0; i--)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var r = Rows[i];
-                    if (!r.IsManual && !r.IsEdited)
-                    {
-                        var key = MakeKey(r);
-                        if (incomingKeys.Contains(key))
-                            Rows.RemoveAt(i);
-                    }
-                }
-
-                foreach (var conflict in plan.Conflicts)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    if (!choiceByKey.TryGetValue(conflict.Key, out var ch))
-                        ch = conflict.DefaultChoice;
-
-                    if (ch == ConflictChoice.UseErp)
-                    {
-                        RemoveLocalByKey(conflict.Key);
-                        Rows.Add(CloneAsErp(conflict.Erp));
-                    }
-                    else if (ch == ConflictChoice.KeepManual)
-                    {
-                        ForceLocalSource(conflict.Key, manual: true, edited: false);
-                    }
-                    else
-                    {
-                        ForceLocalSource(conflict.Key, manual: false, edited: true);
-                    }
-                }
-
-                foreach (var erp in plan.IncomingErpRows)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var key = MakeKey(erp);
-                    if (conflictKeys.Contains(key)) continue;
-
-                    AddItemOptionIfMissing(erp.ItemName);
-                    Rows.Add(CloneAsErp(erp));
-                }
-
-                ReNumberRows();
-                await Task.CompletedTask;
-            }
-            finally
-            {
-                _isApplyingSync = false;
-
-                ApplyFilter_NoRefresh();
-                RowsView?.Refresh();
-            }
-        }
-
-        private static Task RunOnUiAsync(Action action)
-        {
-            var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+            var app = WpfApplication.Current;
+            var dispatcher = app?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
             if (dispatcher.CheckAccess())
             {
@@ -410,335 +688,8 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             return dispatcher.InvokeAsync(action).Task;
         }
 
-        private static Task<T> RunOnUiAsync<T>(Func<T> func)
-        {
-            var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-
-            if (dispatcher.CheckAccess())
-                return Task.FromResult(func());
-
-            return dispatcher.InvokeAsync(func).Task;
-        }
-
-        private static Task RunOnUiAsync(Func<Task> action)
-        {
-            var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-
-            if (dispatcher.CheckAccess())
-                return action();
-
-            return dispatcher.InvokeAsync(action).Task.Unwrap();
-        }
-
-        private async Task<List<InventoryRow>> FetchErpRowsByDateRangeAsync(CancellationToken ct)
-        {
-            const int ALL_DAYS = 14;
-            const int MAX_RANGE_DAYS = 31;
-
-            var days = new List<DateOnly>();
-
-            if (IsAllDates)
-            {
-                var start = DateTime.Today.AddDays(-(ALL_DAYS - 1));
-                for (int i = 0; i < ALL_DAYS; i++)
-                {
-                    var d = start.AddDays(i);
-                    days.Add(DateOnly.FromDateTime(d));
-                }
-            }
-            else
-            {
-                var (from, to) = GetDateRangeOrFallbackToday();
-
-                var total = (to - from).Days + 1;
-                if (total > MAX_RANGE_DAYS)
-                    from = to.AddDays(-(MAX_RANGE_DAYS - 1));
-
-                for (var day = from; day <= to; day = day.AddDays(1))
-                    days.Add(DateOnly.FromDateTime(day));
-            }
-
-            await UpdateProgressAsync("ERP 데이터 요청 중", 0, days.Count).ConfigureAwait(false);
-
-            var result = new List<InventoryRow>();
-            int done = 0;
-
-            foreach (var baseDate in days)
-            {
-                ct.ThrowIfCancellationRequested();
-
-                var snapshot = await _erpProvider.GetInventorySnapshotAsync(
-                    baseDate: baseDate,
-                    locationCodes: null,
-                    productCodes: null,
-                    cancellationToken: ct).ConfigureAwait(false);
-
-                var byProd = snapshot
-                    .GroupBy(x => new { x.Key.ProductCode, x.ProductName })
-                    .Select(g => new InventoryRow
-                    {
-                        IsManual = false,
-                        IsEdited = false,
-                        Date = baseDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
-                        ItemCode = g.Key.ProductCode,
-                        ItemName = g.Key.ProductName ?? "",
-                        Qty = g.Sum(x => x.Quantity),
-                        Note = ""
-                    });
-
-                foreach (var r in byProd)
-                {
-                    await RunOnUiAsync(() => AddItemOptionIfMissing(r.ItemName)).ConfigureAwait(false);
-                    result.Add(r);
-                }
-
-                done++;
-                await UpdateProgressAsync("ERP 데이터 요청 중", done, days.Count).ConfigureAwait(false);
-            }
-
-            return result;
-        }
-
-        public void AddManualRowsToTableAndClear()
-        {
-            var snapshot = new InventoryRow[ManualRows.Count];
-            ManualRows.CopyTo(snapshot, 0);
-
-            ManualRows.Clear();
-
-            foreach (var r in snapshot)
-            {
-                AddItemOptionIfMissing(r.ItemName);
-
-                Rows.Add(new InventoryRow
-                {
-                    IsManual = true,
-                    Date = NormalizeDate(r.Date),
-                    ItemName = r.ItemName ?? "",
-                    ItemCode = r.ItemCode ?? "",
-                    Qty = r.Qty,
-                    Note = r.Note ?? "",
-                    IsSelected = false
-                });
-            }
-
-            ReNumberRows();
-            ApplyFilter();
-        }
-
-        private void AddItemOptionIfMissing(string? itemName)
-        {
-            var name = (itemName ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(name)) return;
-
-            if (ItemOptions.Count == 0 || !string.Equals(ItemOptions[0], "전체품목", StringComparison.Ordinal))
-            {
-                for (int i = ItemOptions.Count - 1; i >= 0; i--)
-                {
-                    if (string.Equals(ItemOptions[i], "전체품목", StringComparison.Ordinal))
-                        ItemOptions.RemoveAt(i);
-                }
-                ItemOptions.Insert(0, "전체품목");
-            }
-
-            foreach (var existing in ItemOptions)
-            {
-                if (string.Equals(existing?.Trim(), name, StringComparison.OrdinalIgnoreCase))
-                    return;
-            }
-
-            ItemOptions.Add(name);
-        }
-
-        public void AddEmptyManualRow()
-        {
-            var baseDate = IsAllDates ? DateTime.Today : (DateFrom ?? DateTime.Today);
-
-            ManualRows.Add(new InventoryRow
-            {
-                IsManual = true,
-                Date = baseDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
-                ItemName = "",
-                ItemCode = "",
-                Qty = 0,
-                Note = ""
-            });
-        }
-
-        public void DeleteSelectedRows()
-        {
-            for (int i = Rows.Count - 1; i >= 0; i--)
-            {
-                if (Rows[i].IsSelected)
-                    Rows.RemoveAt(i);
-            }
-
-            ReNumberRows();
-            ApplyFilter();
-        }
-
-        public int SelectedCount()
-        {
-            int c = 0;
-            foreach (var r in Rows)
-                if (r.IsSelected) c++;
-            return c;
-        }
-
-        private void ReNumberRows()
-        {
-            for (int i = 0; i < Rows.Count; i++)
-                Rows[i].No = i + 1;
-        }
-
-        private string NormalizeDate(string? input)
-        {
-            var fallback = IsAllDates ? DateTime.Today : (DateFrom ?? DateTime.Today);
-
-            if (string.IsNullOrWhiteSpace(input))
-                return fallback.ToString("yyyyMMdd");
-
-            if (DateTime.TryParseExact(input, "yyyyMMdd", null, DateTimeStyles.None, out var exact))
-                return exact.ToString("yyyyMMdd");
-
-            if (DateTime.TryParse(input, out var parsed))
-                return parsed.ToString("yyyyMMdd");
-
-            return fallback.ToString("yyyyMMdd");
-        }
-
-        public void AddEditLog(InventoryRow row, string field, string oldValue, string newValue)
-        {
-            if (string.Equals(oldValue, newValue, StringComparison.Ordinal))
-                return;
-
-            EditLogs.Insert(0, new InventoryEditLog
-            {
-                EditedAt = DateTime.Now,
-                RowNo = row.No,
-                ItemName = row.ItemName ?? "",
-                ItemCode = row.ItemCode ?? "",
-                Field = field,
-                OldValue = oldValue ?? "",
-                NewValue = newValue ?? "",
-                WasManualRow = row.IsManual
-            });
-
-            const int MAX = 500;
-            while (EditLogs.Count > MAX)
-                EditLogs.RemoveAt(EditLogs.Count - 1);
-        }
-
-        private InventoryRow CloneAsErp(InventoryRow r)
-        {
-            return new InventoryRow
-            {
-                IsManual = false,
-                IsEdited = false,
-                Date = NormalizeDate(r.Date),
-                ItemName = r.ItemName ?? "",
-                ItemCode = r.ItemCode ?? "",
-                Qty = r.Qty,
-                Note = r.Note ?? "",
-                IsSelected = false
-            };
-        }
-
-        private void RemoveLocalByKey(string key)
-        {
-            for (int i = Rows.Count - 1; i >= 0; i--)
-            {
-                var r = Rows[i];
-                if ((r.IsManual || r.IsEdited) && MakeKey(r) == key)
-                {
-                    Rows.RemoveAt(i);
-                    return;
-                }
-            }
-        }
-
-        private void ForceLocalSource(string key, bool manual, bool edited)
-        {
-            foreach (var r in Rows)
-            {
-                if ((r.IsManual || r.IsEdited) && MakeKey(r) == key)
-                {
-                    r.IsManual = manual;
-                    r.IsEdited = edited;
-                    return;
-                }
-            }
-        }
-
-        private string MakeKey(InventoryRow r)
-        {
-            var date = NormalizeDate(r.Date);
-            var code = (r.ItemCode ?? "").Trim();
-            var name = (r.ItemName ?? "").Trim();
-
-            var itemKey = !string.IsNullOrWhiteSpace(code) ? code : name;
-            return $"{date}|{itemKey}";
-        }
-
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? name = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-
-        private int _progressCurrent;
-        public int ProgressCurrent
-        {
-            get => _progressCurrent;
-            set
-            {
-                if (_progressCurrent == value) return;
-                _progressCurrent = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(ProgressText));
-                OnPropertyChanged(nameof(ProgressPercent));
-            }
-        }
-
-        private int _progressTotal;
-        public int ProgressTotal
-        {
-            get => _progressTotal;
-            set
-            {
-                if (_progressTotal == value) return;
-                _progressTotal = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(ProgressText));
-                OnPropertyChanged(nameof(ProgressPercent));
-            }
-        }
-
-        private string _progressPhase = "";
-        public string ProgressPhase
-        {
-            get => _progressPhase;
-            set
-            {
-                if (_progressPhase == value) return;
-                _progressPhase = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public string ProgressText =>
-            (ProgressTotal <= 0) ? "" : $"{ProgressCurrent:N0} / {ProgressTotal:N0}";
-
-        public int ProgressPercent =>
-            (ProgressTotal <= 0) ? 0
-            : (int)Math.Round((double)ProgressCurrent * 100.0 / ProgressTotal);
-
-        private Task UpdateProgressAsync(string phase, int current, int total)
-        {
-            return RunOnUiAsync(() =>
-            {
-                ProgressPhase = phase;
-                ProgressTotal = total;
-                ProgressCurrent = current;
-            });
-        }
     }
 }

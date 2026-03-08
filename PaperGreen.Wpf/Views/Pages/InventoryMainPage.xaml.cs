@@ -1,16 +1,11 @@
 #nullable enable
 using PaperGreen.Wpf.ViewModels.Inventory;
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Input;
 
 namespace PaperGreen.Wpf.Views.Pages
 {
@@ -31,8 +26,8 @@ namespace PaperGreen.Wpf.Views.Pages
             }
         }
 
-        private (object? Row, string? Path, string? OldValue) _editCache;
         private CancellationTokenSource? _syncCts;
+        private bool _initialLoadRequested;
 
         public InventoryMainPage()
         {
@@ -40,9 +35,22 @@ namespace PaperGreen.Wpf.Views.Pages
             Loaded += OnLoaded;
         }
 
-        private void OnLoaded(object sender, RoutedEventArgs e)
+        private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             ApplyTabUi("table");
+
+            if (_initialLoadRequested)
+                return;
+
+            _initialLoadRequested = true;
+
+            try
+            {
+                await Vm.ReloadBaseDateAsync(showErrorDialog: false);
+            }
+            catch
+            {
+            }
         }
 
         private void OnClickTabTable(object sender, RoutedEventArgs e)
@@ -87,6 +95,7 @@ namespace PaperGreen.Wpf.Views.Pages
                 };
                 return;
             }
+
             object? page = null;
 
             var ctorWithVm = t.GetConstructor(new[] { typeof(InventoryMainViewModel) });
@@ -109,9 +118,9 @@ namespace PaperGreen.Wpf.Views.Pages
             };
         }
 
-        private void OnClickRefresh(object sender, RoutedEventArgs e)
+        private async void OnClickSearch(object sender, RoutedEventArgs e)
         {
-            Vm.ApplyFilter();
+            await Vm.ReloadBaseDateAsync(showErrorDialog: true);
         }
 
         private void OnClickDeleteSelected(object sender, RoutedEventArgs e)
@@ -138,14 +147,6 @@ namespace PaperGreen.Wpf.Views.Pages
         {
             if (Vm.IsBusy) return;
 
-            try
-            {
-                InventoryGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-                InventoryGrid.CommitEdit(DataGridEditingUnit.Row, true);
-                InventoryGrid.UnselectAllCells();
-            }
-            catch { /* ignore */ }
-
             _syncCts?.Cancel();
             _syncCts = new CancellationTokenSource();
 
@@ -158,71 +159,13 @@ namespace PaperGreen.Wpf.Views.Pages
             }
         }
 
-        private void InventoryGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
-        {
-            var rowItem = e.Row.Item;
-            var path = TryGetBindingPath(e.Column);
-            var oldValue = TryReadValueAsString(rowItem, path);
-
-            _editCache = (rowItem, path, oldValue);
-        }
-
-        private void InventoryGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
-        {
-            Dispatcher.InvokeAsync(() =>
-            {
-                var rowItem = e.Row.Item;
-                var path = TryGetBindingPath(e.Column);
-
-                var oldValue = (_editCache.Row == rowItem && _editCache.Path == path)
-                    ? _editCache.OldValue
-                    : TryReadValueAsString(rowItem, path);
-
-                var newValue = TryReadValueAsString(rowItem, path);
-
-                if (rowItem is PaperGreen.Wpf.ViewModels.Inventory.InventoryRow row)
-                {
-                    var field = path ?? e.Column.Header?.ToString() ?? "Unknown";
-                    Vm.AddEditLog(row, field, oldValue ?? "", newValue ?? "");
-                }
-
-                _editCache = (null, null, null);
-            });
-        }
-
         private void OnContextEdit(object sender, RoutedEventArgs e)
         {
-            if (InventoryGrid.CurrentCell.Item == null) return;
-
-            InventoryGrid.Focus();
-            InventoryGrid.BeginEdit();
-        }
-
-        private static string? TryGetBindingPath(DataGridColumn? col)
-        {
-            if (col is DataGridBoundColumn bc)
-            {
-                if (bc.Binding is Binding b)
-                    return b.Path?.Path;
-            }
-            return null;
-        }
-
-        private static string TryReadValueAsString(object rowItem, string? path)
-        {
-            if (rowItem == null) return "";
-            if (string.IsNullOrWhiteSpace(path)) return "";
-
-            var prop = rowItem.GetType().GetProperty(path, BindingFlags.Public | BindingFlags.Instance);
-            if (prop == null) return "";
-
-            var v = prop.GetValue(rowItem);
-            if (v == null) return "";
-
-            if (v is double d) return d.ToString("N2");
-            if (v is float f) return f.ToString("N2");
-
-            return v.ToString() ?? "";
+            MessageBox.Show(
+                "재고표 탭은 현재 조회 전용입니다.\n\n실제 수정은 수기입력 탭에서 진행해주세요.",
+                "조회 전용",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
