@@ -1,19 +1,18 @@
 ﻿#nullable enable
 using PaperGreen.Wpf.ViewModels.Inventory;
 using PaperGreen.Wpf.Views.Pages;
-using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace PaperGreen.Wpf
 {
     public partial class MainWindow : Window, INotifyPropertyChanged
     {
-        private bool _navCollapsed = false;
+        private bool _navCollapsed;
         private bool _inventoryExpanded = true;
-
-        private Action<string>? _inventoryTabChangedHandler;
 
         private bool _isNavCollapsed;
         public bool IsNavCollapsed
@@ -52,24 +51,27 @@ namespace PaperGreen.Wpf
         }
 
         private readonly InventoryMainViewModel _inventoryVm;
-        private InventoryMainPage? _inventoryPage;
+        private readonly InventoryCalculationViewModel _inventoryCalculationVm;
 
-        public event PropertyChangedEventHandler? PropertyChanged;
-        private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-
-        public MainWindow(InventoryMainViewModel inventoryVm)
+        public MainWindow(
+            InventoryMainViewModel inventoryVm,
+            InventoryCalculationViewModel inventoryCalculationVm)
         {
             InitializeComponent();
             DataContext = this;
 
             _inventoryVm = inventoryVm;
+            _inventoryCalculationVm = inventoryCalculationVm;
 
             NavigateAndSelect("inventory/table");
 
             ApplyNavCollapsedState();
             ApplyInventoryExpandedState();
         }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
         private void HamburgerButton_Click(object sender, RoutedEventArgs e)
         {
@@ -80,7 +82,7 @@ namespace PaperGreen.Wpf
 
         private void ApplyNavCollapsedState()
         {
-            NavColumn.Width = _navCollapsed ? new GridLength(84) : new GridLength(260);
+            NavColumn.Width = _navCollapsed ? new GridLength(84) : new GridLength(280);
 
             var textVisibility = _navCollapsed ? Visibility.Collapsed : Visibility.Visible;
 
@@ -90,17 +92,19 @@ namespace PaperGreen.Wpf
             InventoryLabel.Visibility = textVisibility;
             InventoryTableLabel.Visibility = textVisibility;
             InventoryManualLabel.Visibility = textVisibility;
+            InventoryCalculationLabel.Visibility = textVisibility;
             SettingsLabel.Visibility = textVisibility;
 
             InventoryChevron.Visibility = _navCollapsed ? Visibility.Collapsed : Visibility.Visible;
             InventoryChildrenPanel.Visibility = _navCollapsed
                 ? Visibility.Collapsed
-                : (_inventoryExpanded ? Visibility.Visible : Visibility.Collapsed);
+                : (_inventoryExpanded ? Visibility.Visible : Visibility.Visible);
         }
 
         private void InventoryToggleButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_navCollapsed) return;
+            if (_navCollapsed)
+                return;
 
             _inventoryExpanded = !_inventoryExpanded;
             ApplyInventoryExpandedState();
@@ -122,94 +126,100 @@ namespace PaperGreen.Wpf
         private void Dashboard_Click(object sender, RoutedEventArgs e) => NavigateAndSelect("dashboard");
         private void InventoryTable_Click(object sender, RoutedEventArgs e) => NavigateAndSelect("inventory/table");
         private void InventoryManual_Click(object sender, RoutedEventArgs e) => NavigateAndSelect("inventory/manual");
+        private void InventoryCalculation_Click(object sender, RoutedEventArgs e) => NavigateAndSelect("inventory/calculation");
         private void Settings_Click(object sender, RoutedEventArgs e) => NavigateAndSelect("settings");
 
         private void NavigateAndSelect(string tag)
         {
             SelectedNavTag = tag;
 
+            _inventoryExpanded = true;
+            ApplyInventoryExpandedState();
+
             switch (tag)
             {
                 case "dashboard":
-                    DetachInventoryPageEventsIfNeeded();
-
                     CurrentBreadcrumbText = "대시보드";
-                    MainFrame.Content = new System.Windows.Controls.TextBlock
-                    {
-                        Text = "대시보드(미구현)",
-                        Margin = new Thickness(24)
-                    };
+                    MainFrame.Navigate(CreatePlaceholderPage("대시보드(미구현)"));
                     break;
 
                 case "inventory/table":
+                    CurrentBreadcrumbText = "재고관리 > 재고표";
+                    MainFrame.Navigate(new InventoryMainPage(_inventoryVm));
+                    break;
+
                 case "inventory/manual":
-                    {
-                        _inventoryExpanded = true;
-                        ApplyInventoryExpandedState();
+                    CurrentBreadcrumbText = "재고관리 > 수기입력";
+                    MainFrame.Navigate(new InventoryManualInputPage(_inventoryVm));
+                    break;
 
-                        DetachInventoryPageEventsIfNeeded();
-
-                        _inventoryPage = new InventoryMainPage
-                        {
-                            DataContext = _inventoryVm
-                        };
-
-                        _inventoryTabChangedHandler = tab =>
-                        {
-                            if (tab == "table")
-                                ApplyInventoryTabToUi(InventoryTab.Table);
-                            else
-                                ApplyInventoryTabToUi(InventoryTab.Manual);
-                        };
-                        _inventoryPage.TabChanged += _inventoryTabChangedHandler;
-
-                        ApplyInventoryTabToUi(tag == "inventory/table" ? InventoryTab.Table : InventoryTab.Manual);
-                        MainFrame.Navigate(_inventoryPage);
-
-                        break;
-                    }
+                case "inventory/calculation":
+                    CurrentBreadcrumbText = "재고관리 > 재고계산";
+                    MainFrame.Navigate(new InventoryCalculationPage(_inventoryCalculationVm));
+                    break;
 
                 case "settings":
-                    DetachInventoryPageEventsIfNeeded();
-
                     CurrentBreadcrumbText = "설정";
-                    MainFrame.Content = new System.Windows.Controls.TextBlock
-                    {
-                        Text = "설정(미구현)",
-                        Margin = new Thickness(24)
-                    };
+                    MainFrame.Navigate(CreatePlaceholderPage("설정(미구현)"));
+                    break;
+            }
+
+            ApplySelectedNavVisual();
+        }
+
+        private Page CreatePlaceholderPage(string text)
+        {
+            return new Page
+            {
+                Content = new TextBlock
+                {
+                    Text = text,
+                    Margin = new Thickness(24),
+                    FontSize = 18
+                }
+            };
+        }
+
+        private void ApplySelectedNavVisual()
+        {
+            ResetNavButtonVisual(DashboardNavButton);
+            ResetNavButtonVisual(InventoryTableNavButton);
+            ResetNavButtonVisual(InventoryManualNavButton);
+            ResetNavButtonVisual(InventoryCalculationNavButton);
+            ResetNavButtonVisual(SettingsNavButton);
+
+            switch (SelectedNavTag)
+            {
+                case "dashboard":
+                    ApplySelectedNavButtonVisual(DashboardNavButton);
+                    break;
+                case "inventory/table":
+                    ApplySelectedNavButtonVisual(InventoryTableNavButton);
+                    break;
+                case "inventory/manual":
+                    ApplySelectedNavButtonVisual(InventoryManualNavButton);
+                    break;
+                case "inventory/calculation":
+                    ApplySelectedNavButtonVisual(InventoryCalculationNavButton);
+                    break;
+                case "settings":
+                    ApplySelectedNavButtonVisual(SettingsNavButton);
                     break;
             }
         }
 
-        private void OnInventoryTabChanged(InventoryTab tab)
+        private void ResetNavButtonVisual(Button button)
         {
-            ApplyInventoryTabToUi(tab);
+            button.Background = Brushes.Transparent;
+            button.BorderBrush = Brushes.Transparent;
+            button.BorderThickness = new Thickness(0);
         }
 
-        private void ApplyInventoryTabToUi(InventoryTab tab)
+        private void ApplySelectedNavButtonVisual(Button button)
         {
-            if (tab == InventoryTab.Table)
-            {
-                CurrentBreadcrumbText = "재고관리 > 재고표";
-                SelectedNavTag = "inventory/table";
-            }
-            else
-            {
-                CurrentBreadcrumbText = "재고관리 > 수기입력";
-                SelectedNavTag = "inventory/manual";
-            }
-        }
-
-        private void DetachInventoryPageEventsIfNeeded()
-        {
-            if (_inventoryPage == null) return;
-
-            if (_inventoryTabChangedHandler != null)
-                _inventoryPage.TabChanged -= _inventoryTabChangedHandler;
-
-            _inventoryTabChangedHandler = null;
-            _inventoryPage = null;
+            button.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#BFD8CF"));
+            button.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A8C7BC"));
+            button.BorderThickness = new Thickness(1);
         }
     }
 }

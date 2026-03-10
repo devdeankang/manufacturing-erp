@@ -109,22 +109,6 @@
                 </Grid.RowDefinitions>
 
                 <DockPanel Grid.Row="0">
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                        <Button Style="{StaticResource TopTabButtonStyle}" Tag="table" Click="OnClickTabTable">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📋" Margin="0,0,6,0"/>
-                                <TextBlock Text="재고표"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource TopTabButtonStyle}" Tag="manual" Margin="0" Click="OnClickTabManual">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📝" Margin="0,0,6,0"/>
-                                <TextBlock Text="수기입력"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                         <TextBlock VerticalAlignment="Center"
                                    Margin="0,0,8,0"
@@ -354,10 +338,6 @@
                     </Grid>
                 </Border>
             </Grid>
-
-            <Frame x:Name="ManualInputFrame"
-                   Visibility="Collapsed"
-                   NavigationUIVisibility="Hidden"/>
         </Grid>
     </Grid>
 </Page>

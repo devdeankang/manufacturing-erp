@@ -21,7 +21,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
     public enum ManualInputMode
     {
         SaleDeduct = 0,
-        SetStock = 1
+        AddStockAdjust = 1
     }
 
     public class InventoryMainViewModel : INotifyPropertyChanged
@@ -143,7 +143,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
         public string ManualModeText =>
             ManualMode == ManualInputMode.SaleDeduct
                 ? "미등록 판매 차감 (저장 시 음수 반영)"
-                : "현재재고 등록/정정 (입력값 = 최종 재고값)";
+                : "수기 재고 증감 (입력값이 현재 재고에 가감됨)";
 
         public InventoryMainViewModel(IInventoryCentralRepository central)
         {
@@ -333,7 +333,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 Date = ToRowDateString(dt),
                 WarehouseCode = dto.WhCd ?? "",
                 ItemCode = dto.ItemCode ?? "",
-                ItemName = dto.ItemCode ?? "",
+                ItemName = dto.ItemCode ?? "",// TODO: 현재 API 응답에 ItemName이 없어 임시로 ItemCode를 표시함.추후 품목마스터 또는 계산 조회 DTO에 ItemName을 포함시켜 교체해야함.
                 Qty = dto.Qty,
                 Note = dto.Remark ?? "",
                 IsManual = isManual,
@@ -448,7 +448,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    var deltaQty = ManualMode == ManualInputMode.SetStock
+                    var deltaQty = ManualMode == ManualInputMode.AddStockAdjust
                         ? row.Qty
                         : -Math.Abs(row.Qty);
 
@@ -460,7 +460,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                         DeltaQty = deltaQty,
                         Worker = WorkerName,
                         ExpectedVersion = row.ExpectedVersion ?? row.Version,
-                        Reason = ManualMode == ManualInputMode.SetStock ? "WPF_SET_STOCK" : "WPF_SALE_DEDUCT",
+                        Reason = ManualMode == ManualInputMode.AddStockAdjust ? "WPF_STOCK_DELTA_ADJUST" : "WPF_SALE_DEDUCT",
                         Note = string.IsNullOrWhiteSpace(row.Note) ? null : row.Note.Trim(),
                         ClientId = ClientId,
                         RequestId = string.IsNullOrWhiteSpace(row.RequestId)

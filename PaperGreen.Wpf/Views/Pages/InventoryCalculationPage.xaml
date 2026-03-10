@@ -1,0 +1,152 @@
+﻿<Page x:Class="PaperGreen.Wpf.Views.Pages.InventoryCalculationPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      mc:Ignorable="d"
+      d:DesignHeight="600"
+      d:DesignWidth="900"
+      Background="{DynamicResource AppContentBg}">
+
+    <Grid Margin="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{DynamicResource CardBg}"
+                BorderBrush="{DynamicResource CardBorder}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="기준일" Margin="0,0,0,4"/>
+                    <DatePicker Width="140"
+                                SelectedDate="{Binding BaseDate, Mode=TwoWay}"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="창고" Margin="0,0,0,4"/>
+                    <ComboBox Width="180"
+                              ItemsSource="{Binding WarehouseOptions}"
+                              SelectedValuePath="Code"
+                              DisplayMemberPath="DisplayText"
+                              SelectedValue="{Binding SelectedWarehouseCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                </StackPanel>
+
+                <Button Grid.Column="4"
+                        Width="110"
+                        Height="36"
+                        VerticalAlignment="Bottom"
+                        Click="OnClickSearch">
+                    조회
+                </Button>
+
+                <TextBlock Grid.Column="5"
+                           VerticalAlignment="Bottom"
+                           Margin="12,0,0,6"
+                           Foreground="#666666"
+                           Text="{Binding StatusText}"/>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2"
+                Background="{DynamicResource CardBg}"
+                BorderBrush="{DynamicResource CardBorder}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="10">
+            <Grid>
+                <DataGrid ItemsSource="{Binding Rows}"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          RowHeight="34"
+                          EnableRowVirtualization="True"
+                          EnableColumnVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          ScrollViewer.CanContentScroll="True">
+
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasWarning}" Value="True">
+                                    <Setter Property="Background" Value="#FFF4E5"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsInitialRegistration}" Value="True">
+                                    <Setter Property="Background" Value="#EAF6FF"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="기준일" Width="100" Binding="{Binding BaseDate}"/>
+                        <DataGridTextColumn Header="창고" Width="80" Binding="{Binding WarehouseCode}"/>
+                        <DataGridTextColumn Header="품목코드" Width="120" Binding="{Binding ItemCode}"/>
+                        <DataGridTextColumn Header="품목명" Width="160" Binding="{Binding ItemName}"/>
+
+                        <DataGridTextColumn Header="기초재고" Width="100" Binding="{Binding OpeningStockQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="ERP판매" Width="100" Binding="{Binding ErpSalesQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="수기차감" Width="100" Binding="{Binding ManualSalesDeductQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="총차감" Width="100" Binding="{Binding TotalSalesDeductQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="예상재고" Width="100" Binding="{Binding ExpectedStockQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="실재고" Width="100" Binding="{Binding ActualStockQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="생산량" Width="100" Binding="{Binding EstimatedProductionQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="마감재고" Width="100" Binding="{Binding ClosingStockQty, StringFormat=N2}"/>
+                        <DataGridTextColumn Header="경고" Width="*" Binding="{Binding WarningMessage}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border Background="#80000000">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+
+                    <Border Width="260"
+                            Padding="16"
+                            Background="#FFFFFF"
+                            CornerRadius="12"
+                            BorderBrush="{DynamicResource CardBorder}"
+                            BorderThickness="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                        <StackPanel>
+                            <TextBlock Text="재고계산 중..."
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Margin="0,8,0,0"
+                                       Text="{Binding StatusText}"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>
