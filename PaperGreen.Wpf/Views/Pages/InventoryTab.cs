@@ -3,6 +3,7 @@
     public enum InventoryTab
     {
         Table,
-        Manual
+        Manual,
+        Calculation
     }
 }

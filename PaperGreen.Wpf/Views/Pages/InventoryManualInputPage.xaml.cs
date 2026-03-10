@@ -75,7 +75,7 @@ namespace PaperGreen.Wpf.Views.Pages
         private void OnCheckedModeSetStock(object sender, RoutedEventArgs e)
         {
             if (DataContext is InventoryMainViewModel vm)
-                vm.ManualMode = ManualInputMode.SetStock;
+                vm.ManualMode = ManualInputMode.AddStockAdjust;
         }
 
         private void OnClickAddRow(object sender, RoutedEventArgs e)
