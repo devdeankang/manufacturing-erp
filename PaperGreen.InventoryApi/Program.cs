@@ -1,5 +1,9 @@
 #nullable enable
 
+// TODO :
+// 판매현황 Excel/CSV Import 기능 구현 후
+// /sales/query, /sales/upsert-batch 엔드포인트 추가 예정
+
 using Microsoft.AspNetCore.Http.Json;
 using PaperGreen.InventoryApi;
 using System.Globalization;

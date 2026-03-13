@@ -1,6 +1,7 @@
 ﻿#nullable enable
 using Microsoft.Extensions.DependencyInjection;
 using PaperGreen.Application.Inventory.Services;
+using PaperGreen.Application.Sales.Services;
 using PaperGreen.Domain.Inventory.Calculations;
 
 namespace PaperGreen.Application.DependencyInjection
@@ -13,6 +14,7 @@ namespace PaperGreen.Application.DependencyInjection
 
             services.AddSingleton<InventoryCalculationService>();
             services.AddSingleton<InventoryCalculationAppService>();
+            //services.AddSingleton<SalesSyncAppService>();
 
             return services;
         }

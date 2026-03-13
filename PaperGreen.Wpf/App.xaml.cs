@@ -2,16 +2,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using PaperGreen.Application.DependencyInjection;
+using PaperGreen.Application.Inventory;
+using PaperGreen.Application.Sales;
 using PaperGreen.Domain.Interfaces;
 using PaperGreen.Domain.Inventory;
+using PaperGreen.Infrastructure.DependencyInjection;
 using PaperGreen.Infrastructure.ECount;
 using PaperGreen.Infrastructure.ECount.InventoryBalance;
-using PaperGreen.Application.DependencyInjection;
-using PaperGreen.Infrastructure.DependencyInjection;
-using PaperGreen.Wpf.ViewModels.Inventory;
-using PaperGreen.Application.Inventory;
+using PaperGreen.Infrastructure.ECount.Sales;
 using PaperGreen.Infrastructure.InventoryApi;
-
+using PaperGreen.Wpf.ViewModels.Inventory;
 using System;
 using System.Net;
 using System.Net.Http;
@@ -128,6 +129,8 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<IInventoryCalculationSourceRepository, InventoryCalculationSourceRepository>();
                 services.AddSingleton<InventoryMainViewModel>();
                 services.AddSingleton<InventoryCalculationViewModel>();
+                services.AddSingleton<ISalesCentralRepository, SalesCentralRepository>();
+                //services.AddSingleton<ISalesErpProvider, ECountSalesErpProvider>();
                 services.AddTransient<MainWindow>();
             })
             .Build();
