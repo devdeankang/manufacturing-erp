@@ -17,5 +17,9 @@ namespace PaperGreen.Application.Inventory
         Task<ManualAdjustResultDto> ManualAdjustAsync(
             ManualAdjustCommandDto command,
             CancellationToken ct = default);
+
+        Task<ActualStockResultDto> SaveActualStockAsync(
+            ActualStockCommandDto command,
+            CancellationToken ct = default);
     }
 }

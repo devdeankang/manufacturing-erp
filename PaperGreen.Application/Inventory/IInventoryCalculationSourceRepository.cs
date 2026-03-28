@@ -23,13 +23,7 @@ namespace PaperGreen.Application.Inventory
             string itemCode,
             CancellationToken ct = default);
 
-        Task<decimal> GetManualSalesDeductQtyAsync(
-            DateOnly baseDate,
-            string whCd,
-            string itemCode,
-            CancellationToken ct = default);
-
-        Task<decimal?> GetActualStockQtyAsync(
+        Task<InventoryDailyFactsDto> GetDailyFactsAsync(
             DateOnly baseDate,
             string whCd,
             string itemCode,

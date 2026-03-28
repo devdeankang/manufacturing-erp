@@ -16,5 +16,7 @@ namespace PaperGreen.Application.Inventory
 
         public string? ClientId { get; set; }
         public string? RequestId { get; set; }
+
+        public InventoryAdjustmentType AdjustmentType { get; set; } = InventoryAdjustmentType.ManualSaleDeduct;
     }
 }

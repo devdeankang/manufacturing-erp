@@ -7,9 +7,6 @@ using System.Threading.Tasks;
 
 namespace PaperGreen.Application.Inventory.Services
 {
-    /// <summary>
-    /// 계산 입력값 조회 + Domain 계산 + DTO 변환 담당.
-    /// </summary>
     public sealed class InventoryCalculationAppService
     {
         private readonly IInventoryCalculationSourceRepository _sourceRepository;
@@ -49,12 +46,9 @@ namespace PaperGreen.Application.Inventory.Services
                 ? 0m
                 : await _sourceRepository.GetErpSalesQtyAsync(baseDate, whCd, itemCode, ct).ConfigureAwait(false);
 
-            var manualSalesDeductQty = isInitialRegistration
-                ? 0m
-                : await _sourceRepository.GetManualSalesDeductQtyAsync(baseDate, whCd, itemCode, ct).ConfigureAwait(false);
-
-            var actualStockQty = await _sourceRepository.GetActualStockQtyAsync(baseDate, whCd, itemCode, ct)
-                .ConfigureAwait(false);
+            var facts = isInitialRegistration
+                ? new InventoryDailyFactsDto()
+                : await _sourceRepository.GetDailyFactsAsync(baseDate, whCd, itemCode, ct).ConfigureAwait(false);
 
             var input = new InventoryDailyCalculationInput(
                 baseDate: baseDate,
@@ -63,8 +57,9 @@ namespace PaperGreen.Application.Inventory.Services
                 itemName: itemName,
                 openingStockQty: openingStockQty,
                 erpSalesQty: erpSalesQty,
-                manualSalesDeductQty: manualSalesDeductQty,
-                actualStockQty: actualStockQty,
+                manualSalesDeductQty: facts.ManualSalesDeductQty,
+                manualStockAdjustQty: facts.ManualStockAdjustQty,
+                actualStockQty: facts.ActualStockQty,
                 isInitialRegistration: isInitialRegistration);
 
             var result = _calculationService.Calculate(input);
@@ -78,9 +73,11 @@ namespace PaperGreen.Application.Inventory.Services
                 OpeningStockQty = result.OpeningStockQty,
                 ErpSalesQty = result.ErpSalesQty,
                 ManualSalesDeductQty = result.ManualSalesDeductQty,
+                ManualStockAdjustQty = result.ManualStockAdjustQty,
                 TotalSalesDeductQty = result.TotalSalesDeductQty,
                 ExpectedStockQty = result.ExpectedStockQty,
                 ActualStockQty = result.ActualStockQty,
+                StockDifferenceQty = result.StockDifferenceQty,
                 EstimatedProductionQty = result.EstimatedProductionQty,
                 ClosingStockQty = result.ClosingStockQty,
                 IsInitialRegistration = result.IsInitialRegistration,

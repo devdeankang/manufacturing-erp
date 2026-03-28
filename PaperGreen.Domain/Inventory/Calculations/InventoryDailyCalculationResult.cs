@@ -3,10 +3,6 @@ using System;
 
 namespace PaperGreen.Domain.Inventory.Calculations
 {
-    /// <summary>
-    /// 1일 재고 계산 결과
-    /// UI/Application에서 그대로 소비할 수 있는 결과 모델
-    /// </summary>
     public sealed class InventoryDailyCalculationResult
     {
         public DateOnly BaseDate { get; }
@@ -17,21 +13,13 @@ namespace PaperGreen.Domain.Inventory.Calculations
         public decimal OpeningStockQty { get; }
         public decimal ErpSalesQty { get; }
         public decimal ManualSalesDeductQty { get; }
+        public decimal ManualStockAdjustQty { get; }
         public decimal TotalSalesDeductQty { get; }
 
         public decimal ExpectedStockQty { get; }
         public decimal? ActualStockQty { get; }
-
-        /// <summary>
-        /// 현장 규칙상 생산량 = 실재고 - 예상재고
-        /// 실재고가 없으면 계산할 수 없으므로 null
-        /// </summary>
+        public decimal? StockDifferenceQty { get; }
         public decimal? EstimatedProductionQty { get; }
-
-        /// <summary>
-        /// 다음 날 opening 계산의 기준이 되는 마감 재고
-        /// 실재고가 있으면 실재고, 없으면 예상재고
-        /// </summary>
         public decimal ClosingStockQty { get; }
 
         public bool IsInitialRegistration { get; }
@@ -48,9 +36,11 @@ namespace PaperGreen.Domain.Inventory.Calculations
             decimal openingStockQty,
             decimal erpSalesQty,
             decimal manualSalesDeductQty,
+            decimal manualStockAdjustQty,
             decimal totalSalesDeductQty,
             decimal expectedStockQty,
             decimal? actualStockQty,
+            decimal? stockDifferenceQty,
             decimal? estimatedProductionQty,
             decimal closingStockQty,
             bool isInitialRegistration,
@@ -64,9 +54,11 @@ namespace PaperGreen.Domain.Inventory.Calculations
             OpeningStockQty = openingStockQty;
             ErpSalesQty = erpSalesQty;
             ManualSalesDeductQty = manualSalesDeductQty;
+            ManualStockAdjustQty = manualStockAdjustQty;
             TotalSalesDeductQty = totalSalesDeductQty;
             ExpectedStockQty = expectedStockQty;
             ActualStockQty = actualStockQty;
+            StockDifferenceQty = stockDifferenceQty;
             EstimatedProductionQty = estimatedProductionQty;
             ClosingStockQty = closingStockQty;
             IsInitialRegistration = isInitialRegistration;

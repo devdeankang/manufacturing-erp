@@ -1,9 +1,4 @@
 #nullable enable
-
-// TODO :
-// 판매현황 Excel/CSV Import 기능 구현 후
-// /sales/query, /sales/upsert-batch 엔드포인트 추가 예정
-
 using Microsoft.AspNetCore.Http.Json;
 using PaperGreen.InventoryApi;
 using System.Globalization;
@@ -93,13 +88,6 @@ app.MapPost("/inventory/query", async (InventoryQueryRequest req, ILoggerFactory
         var wh = string.IsNullOrWhiteSpace(req.WhCd) ? null : req.WhCd.Trim();
         var item = string.IsNullOrWhiteSpace(req.ItemCode) ? null : req.ItemCode.Trim();
 
-        log.LogInformation(
-            "POST /inventory/query started. date_from={DateFrom}, date_to={DateTo}, wh_cd={WhCd}, item_code={ItemCode}",
-            dateFrom.ToString("yyyy-MM-dd"),
-            dateTo.ToString("yyyy-MM-dd"),
-            wh ?? "(all)",
-            item ?? "(all)");
-
         var rows = await Db.QuerySnapshotRangeAsync(
             options,
             dateFrom,
@@ -108,10 +96,6 @@ app.MapPost("/inventory/query", async (InventoryQueryRequest req, ILoggerFactory
             item,
             log,
             ct);
-
-        log.LogInformation(
-            "POST /inventory/query completed. rows={RowCount}",
-            rows.Count);
 
         return Results.Ok(new InventoryQueryResponse
         {
@@ -130,6 +114,37 @@ app.MapPost("/inventory/query", async (InventoryQueryRequest req, ILoggerFactory
     catch (Exception ex)
     {
         log.LogError(ex, "POST /inventory/query failed");
+        return Results.Problem(ex.ToString(), statusCode: 500);
+    }
+});
+
+app.MapPost("/inventory/calculation-source", async (InventoryCalculationSourceRequest req, ILoggerFactory loggerFactory, CancellationToken ct) =>
+{
+    var log = loggerFactory.CreateLogger("InventoryCalculationSourceEndpoint");
+
+    if (string.IsNullOrWhiteSpace(req.BaseDate))
+        return Results.BadRequest(new { ok = false, error = "base_date is required" });
+
+    if (!DateOnly.TryParseExact(req.BaseDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        return Results.BadRequest(new { ok = false, error = "base_date format must be yyyy-MM-dd" });
+
+    if (string.IsNullOrWhiteSpace(req.WhCd))
+        return Results.BadRequest(new { ok = false, error = "wh_cd is required" });
+
+    if (string.IsNullOrWhiteSpace(req.ItemCode))
+        return Results.BadRequest(new { ok = false, error = "item_code is required" });
+
+    req.WhCd = req.WhCd.Trim();
+    req.ItemCode = req.ItemCode.Trim();
+
+    try
+    {
+        var res = await Db.GetCalculationSourceAsync(options, req, log, ct);
+        return Results.Ok(res);
+    }
+    catch (Exception ex)
+    {
+        log.LogError(ex, "POST /inventory/calculation-source failed");
         return Results.Problem(ex.ToString(), statusCode: 500);
     }
 });
@@ -156,6 +171,9 @@ app.MapPost("/inventory/manual-adjust", async (ManualAdjustRequest req, ILoggerF
     if (string.IsNullOrWhiteSpace(req.Worker))
         return Results.BadRequest(new { ok = false, error = "worker is required" });
 
+    if (req.DeltaQty == 0)
+        return Results.BadRequest(new { ok = false, error = "delta_qty must not be 0" });
+
     req.RequestId = req.RequestId.Trim();
     req.WhCd = req.WhCd.Trim();
     req.ItemCode = req.ItemCode.Trim();
@@ -163,6 +181,7 @@ app.MapPost("/inventory/manual-adjust", async (ManualAdjustRequest req, ILoggerF
     req.ClientId = string.IsNullOrWhiteSpace(req.ClientId) ? null : req.ClientId.Trim();
     req.Reason = string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason.Trim();
     req.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
+    req.AdjustmentType = string.IsNullOrWhiteSpace(req.AdjustmentType) ? "ManualSaleDeduct" : req.AdjustmentType.Trim();
 
     try
     {
@@ -172,6 +191,50 @@ app.MapPost("/inventory/manual-adjust", async (ManualAdjustRequest req, ILoggerF
     catch (Exception ex)
     {
         log.LogError(ex, "POST /inventory/manual-adjust failed");
+        return Results.Problem(ex.ToString(), statusCode: 500);
+    }
+});
+
+app.MapPost("/inventory/actual-stock/save", async (ActualStockSaveRequest req, ILoggerFactory loggerFactory, CancellationToken ct) =>
+{
+    var log = loggerFactory.CreateLogger("InventoryActualStockSaveEndpoint");
+
+    if (string.IsNullOrWhiteSpace(req.RequestId))
+        return Results.BadRequest(new { ok = false, error = "request_id is required" });
+
+    if (string.IsNullOrWhiteSpace(req.BaseDate))
+        return Results.BadRequest(new { ok = false, error = "base_date is required" });
+
+    if (!DateOnly.TryParseExact(req.BaseDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        return Results.BadRequest(new { ok = false, error = "base_date format must be yyyy-MM-dd" });
+
+    if (string.IsNullOrWhiteSpace(req.WhCd))
+        return Results.BadRequest(new { ok = false, error = "wh_cd is required" });
+
+    if (string.IsNullOrWhiteSpace(req.ItemCode))
+        return Results.BadRequest(new { ok = false, error = "item_code is required" });
+
+    if (string.IsNullOrWhiteSpace(req.Worker))
+        return Results.BadRequest(new { ok = false, error = "worker is required" });
+
+    if (req.ActualQty < 0)
+        return Results.BadRequest(new { ok = false, error = "actual_qty must be >= 0" });
+
+    req.RequestId = req.RequestId.Trim();
+    req.WhCd = req.WhCd.Trim();
+    req.ItemCode = req.ItemCode.Trim();
+    req.Worker = req.Worker.Trim();
+    req.ClientId = string.IsNullOrWhiteSpace(req.ClientId) ? null : req.ClientId.Trim();
+    req.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
+
+    try
+    {
+        var res = await Db.SaveActualStockAsync(options, req, log, ct);
+        return Results.Ok(res);
+    }
+    catch (Exception ex)
+    {
+        log.LogError(ex, "POST /inventory/actual-stock/save failed");
         return Results.Problem(ex.ToString(), statusCode: 500);
     }
 });
