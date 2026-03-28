@@ -3,10 +3,6 @@ using System;
 
 namespace PaperGreen.Domain.Inventory.Calculations
 {
-    /// <summary>
-    /// 1일 재고 계산에 필요한 입력값
-    /// 저장 모델이 아니라 계산 재료(Fact) 모델
-    /// </summary>
     public sealed class InventoryDailyCalculationInput
     {
         public DateOnly BaseDate { get; }
@@ -14,35 +10,11 @@ namespace PaperGreen.Domain.Inventory.Calculations
         public string ItemCode { get; }
         public string ItemName { get; }
 
-        /// <summary>
-        /// 당일 계산 시작 시점의 재고
-        /// 보통 전일 마감재고(= 전일 실재고가 있으면 실재고, 없으면 전일 예상재고)
-        /// 최초 기준일에는 사용자가 등록한 초기 재고
-        /// </summary>
         public decimal OpeningStockQty { get; }
-
-        /// <summary>
-        /// E-Count 동기화로 가져온 판매량
-        /// 차감량으로 취급하므로 0 이상임
-        /// </summary>
         public decimal ErpSalesQty { get; }
-
-        /// <summary>
-        /// ERP에 반영되지 않은 추가 수기 판매 차감량
-        /// 차감량으로 취급하므로 0 이상임
-        /// </summary>
         public decimal ManualSalesDeductQty { get; }
-
-        /// <summary>
-        /// 사용자가 입력한 실제 재고
-        /// 아직 미입력 상태면 null
-        /// </summary>
+        public decimal ManualStockAdjustQty { get; }
         public decimal? ActualStockQty { get; }
-
-        /// <summary>
-        /// 최초 기준일 등록 여부
-        /// 최초 기준일은 판매/생산 계산을 하지 않음
-        /// </summary>
         public bool IsInitialRegistration { get; }
 
         public InventoryDailyCalculationInput(
@@ -53,6 +25,7 @@ namespace PaperGreen.Domain.Inventory.Calculations
             decimal openingStockQty,
             decimal erpSalesQty,
             decimal manualSalesDeductQty,
+            decimal manualStockAdjustQty,
             decimal? actualStockQty,
             bool isInitialRegistration)
         {
@@ -84,6 +57,7 @@ namespace PaperGreen.Domain.Inventory.Calculations
             OpeningStockQty = openingStockQty;
             ErpSalesQty = erpSalesQty;
             ManualSalesDeductQty = manualSalesDeductQty;
+            ManualStockAdjustQty = manualStockAdjustQty;
             ActualStockQty = actualStockQty;
             IsInitialRegistration = isInitialRegistration;
         }

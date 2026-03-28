@@ -12,10 +12,12 @@ namespace PaperGreen.Application.Inventory
         public decimal OpeningStockQty { get; set; }
         public decimal ErpSalesQty { get; set; }
         public decimal ManualSalesDeductQty { get; set; }
+        public decimal ManualStockAdjustQty { get; set; }
         public decimal TotalSalesDeductQty { get; set; }
 
         public decimal ExpectedStockQty { get; set; }
         public decimal? ActualStockQty { get; set; }
+        public decimal? StockDifferenceQty { get; set; }
         public decimal? EstimatedProductionQty { get; set; }
         public decimal ClosingStockQty { get; set; }
 

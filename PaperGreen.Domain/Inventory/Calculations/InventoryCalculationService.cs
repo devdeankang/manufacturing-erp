@@ -3,10 +3,6 @@ using System;
 
 namespace PaperGreen.Domain.Inventory.Calculations
 {
-    /// <summary>
-    /// 재고 계산 규칙을 담당하는 Domain Service
-    /// DB/API/UI에 의존하지 않음
-    /// </summary>
     public sealed class InventoryCalculationService
     {
         public InventoryDailyCalculationResult Calculate(InventoryDailyCalculationInput input)
@@ -26,9 +22,11 @@ namespace PaperGreen.Domain.Inventory.Calculations
                     openingStockQty: input.OpeningStockQty,
                     erpSalesQty: 0m,
                     manualSalesDeductQty: 0m,
+                    manualStockAdjustQty: 0m,
                     totalSalesDeductQty: 0m,
                     expectedStockQty: input.OpeningStockQty,
                     actualStockQty: actual,
+                    stockDifferenceQty: 0m,
                     estimatedProductionQty: 0m,
                     closingStockQty: actual,
                     isInitialRegistration: true,
@@ -37,8 +35,11 @@ namespace PaperGreen.Domain.Inventory.Calculations
             }
 
             var totalSalesDeductQty = input.ErpSalesQty + input.ManualSalesDeductQty;
-            var expectedStockQty = input.OpeningStockQty - totalSalesDeductQty;
+            var expectedStockQty = input.OpeningStockQty
+                                   - totalSalesDeductQty
+                                   + input.ManualStockAdjustQty;
 
+            decimal? stockDifferenceQty = null;
             decimal? estimatedProductionQty = null;
             decimal closingStockQty = expectedStockQty;
             bool hasWarning = false;
@@ -46,13 +47,14 @@ namespace PaperGreen.Domain.Inventory.Calculations
 
             if (input.ActualStockQty.HasValue)
             {
-                estimatedProductionQty = input.ActualStockQty.Value - expectedStockQty;
+                stockDifferenceQty = input.ActualStockQty.Value - expectedStockQty;
+                estimatedProductionQty = stockDifferenceQty;
                 closingStockQty = input.ActualStockQty.Value;
 
-                if (estimatedProductionQty.Value < 0)
+                if (stockDifferenceQty.Value < 0)
                 {
                     hasWarning = true;
-                    warningMessage = "생산량이 음수로 계산되었습니다. 판매 누락, 실재고 오입력, 기초재고 오류 여부를 확인하세요.";
+                    warningMessage = "실재고가 예상재고보다 작습니다. 판매 누락, 수기 차감 누락, 실재고 오입력을 확인하세요.";
                 }
             }
             else if (expectedStockQty < 0)
@@ -69,9 +71,11 @@ namespace PaperGreen.Domain.Inventory.Calculations
                 openingStockQty: input.OpeningStockQty,
                 erpSalesQty: input.ErpSalesQty,
                 manualSalesDeductQty: input.ManualSalesDeductQty,
+                manualStockAdjustQty: input.ManualStockAdjustQty,
                 totalSalesDeductQty: totalSalesDeductQty,
                 expectedStockQty: expectedStockQty,
                 actualStockQty: input.ActualStockQty,
+                stockDifferenceQty: stockDifferenceQty,
                 estimatedProductionQty: estimatedProductionQty,
                 closingStockQty: closingStockQty,
                 isInitialRegistration: false,

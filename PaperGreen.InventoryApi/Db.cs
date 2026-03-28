@@ -42,43 +42,19 @@ public static class Db
 
         var sql = BuildInventoryQueryRangeSql(whCd, itemCode);
 
-        log?.LogInformation(
-            "Inventory query SQL prepared. date_from={DateFrom}, date_to={DateTo}, wh_filter={HasWhFilter}, item_filter={HasItemFilter}",
-            dateFrom.ToString("yyyy-MM-dd"),
-            dateTo.ToString("yyyy-MM-dd"),
-            !string.IsNullOrWhiteSpace(whCd),
-            !string.IsNullOrWhiteSpace(itemCode));
-
         await using var cmd = new NpgsqlCommand(sql, conn)
         {
             CommandTimeout = options.DbCommandTimeoutSeconds
         };
 
-        cmd.Parameters.Add(new NpgsqlParameter("date_from", NpgsqlDbType.Date)
-        {
-            Value = dateFrom
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("date_to", NpgsqlDbType.Date)
-        {
-            Value = dateTo
-        });
+        cmd.Parameters.Add(new NpgsqlParameter("date_from", NpgsqlDbType.Date) { Value = dateFrom });
+        cmd.Parameters.Add(new NpgsqlParameter("date_to", NpgsqlDbType.Date) { Value = dateTo });
 
         if (!string.IsNullOrWhiteSpace(whCd))
-        {
-            cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text)
-            {
-                Value = whCd
-            });
-        }
+            cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text) { Value = whCd });
 
         if (!string.IsNullOrWhiteSpace(itemCode))
-        {
-            cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text)
-            {
-                Value = itemCode
-            });
-        }
+            cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text) { Value = itemCode });
 
         try
         {
@@ -93,7 +69,6 @@ public static class Db
                     ItemCode = reader.GetString(2),
                     Qty = reader.GetDecimal(3),
                     Version = reader.GetInt32(4),
-
                     SnapshotId = null,
                     IsManual = null,
                     Source = null,
@@ -119,6 +94,60 @@ public static class Db
         return rows;
     }
 
+    public static async Task<InventoryCalculationSourceResponse> GetCalculationSourceAsync(
+        InventoryApiOptions options,
+        InventoryCalculationSourceRequest req,
+        ILogger? log,
+        CancellationToken ct)
+    {
+        var connString = BuildConnectionString(options);
+
+        await using var conn = new NpgsqlConnection(connString);
+        await conn.OpenAsync(ct);
+
+        var baseDate = ParseBaseDate(req.BaseDate!);
+
+        const string sql = """
+select
+  coalesce(sum(case when adjustment_type = 'ManualSaleDeduct' then abs(delta_qty) else 0 end), 0) as manual_sales_deduct_qty,
+  coalesce(sum(case when adjustment_type = 'ManualStockAdjust' then delta_qty else 0 end), 0) as manual_stock_adjust_qty,
+  (
+    select a.actual_qty
+      from public.actual_inventory_entry a
+     where a.base_date = @base_date
+       and a.wh_cd = @wh_cd
+       and a.item_code = @item_code
+     order by a.created_at desc, a.id desc
+     limit 1
+  ) as actual_stock_qty
+from public.manual_inventory_adjustment m
+where m.base_date = @base_date
+  and m.wh_cd = @wh_cd
+  and m.item_code = @item_code;
+""";
+
+        await using var cmd = new NpgsqlCommand(sql, conn)
+        {
+            CommandTimeout = options.DbCommandTimeoutSeconds
+        };
+
+        cmd.Parameters.Add(new NpgsqlParameter("base_date", NpgsqlDbType.Date) { Value = baseDate });
+        cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text) { Value = req.WhCd! });
+        cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text) { Value = req.ItemCode! });
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        if (!await reader.ReadAsync(ct))
+            return new InventoryCalculationSourceResponse();
+
+        return new InventoryCalculationSourceResponse
+        {
+            ManualSalesDeductQty = reader.IsDBNull(0) ? 0m : reader.GetDecimal(0),
+            ManualStockAdjustQty = reader.IsDBNull(1) ? 0m : reader.GetDecimal(1),
+            ActualStockQty = reader.IsDBNull(2) ? null : reader.GetDecimal(2)
+        };
+    }
+
     public static async Task<ManualAdjustResponse> ManualAdjustAsync(
         InventoryApiOptions options,
         ManualAdjustRequest req,
@@ -130,7 +159,7 @@ public static class Db
         await using var conn = new NpgsqlConnection(connString);
         await conn.OpenAsync(ct);
 
-        var sql = """
+        const string sql = """
 select
   ok, duplicated, snapshot_id, qty, version
 from public.pg_inventory_manual_adjust(
@@ -143,7 +172,8 @@ from public.pg_inventory_manual_adjust(
   p_expected_version => @expected_version,
   p_reason => @reason,
   p_note => @note,
-  p_client_id => @client_id
+  p_client_id => @client_id,
+  p_adjustment_type => @adjustment_type
 );
 """;
 
@@ -154,55 +184,17 @@ from public.pg_inventory_manual_adjust(
 
         var baseDate = ParseBaseDate(req.BaseDate!);
 
-        cmd.Parameters.Add(new NpgsqlParameter("request_id", NpgsqlDbType.Text)
-        {
-            Value = req.RequestId!
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("base_date", NpgsqlDbType.Date)
-        {
-            Value = baseDate
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text)
-        {
-            Value = req.WhCd!
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text)
-        {
-            Value = req.ItemCode!
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("delta_qty", NpgsqlDbType.Numeric)
-        {
-            Value = req.DeltaQty
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("worker", NpgsqlDbType.Text)
-        {
-            Value = req.Worker!
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("expected_version", NpgsqlDbType.Integer)
-        {
-            Value = (object?)req.ExpectedVersion ?? DBNull.Value
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("reason", NpgsqlDbType.Text)
-        {
-            Value = (object?)req.Reason ?? DBNull.Value
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text)
-        {
-            Value = (object?)req.Note ?? DBNull.Value
-        });
-
-        cmd.Parameters.Add(new NpgsqlParameter("client_id", NpgsqlDbType.Text)
-        {
-            Value = (object?)req.ClientId ?? DBNull.Value
-        });
+        cmd.Parameters.Add(new NpgsqlParameter("request_id", NpgsqlDbType.Text) { Value = req.RequestId! });
+        cmd.Parameters.Add(new NpgsqlParameter("base_date", NpgsqlDbType.Date) { Value = baseDate });
+        cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text) { Value = req.WhCd! });
+        cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text) { Value = req.ItemCode! });
+        cmd.Parameters.Add(new NpgsqlParameter("delta_qty", NpgsqlDbType.Numeric) { Value = req.DeltaQty });
+        cmd.Parameters.Add(new NpgsqlParameter("worker", NpgsqlDbType.Text) { Value = req.Worker! });
+        cmd.Parameters.Add(new NpgsqlParameter("expected_version", NpgsqlDbType.Integer) { Value = (object?)req.ExpectedVersion ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("reason", NpgsqlDbType.Text) { Value = (object?)req.Reason ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)req.Note ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("client_id", NpgsqlDbType.Text) { Value = (object?)req.ClientId ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("adjustment_type", NpgsqlDbType.Text) { Value = req.AdjustmentType! });
 
         try
         {
@@ -225,11 +217,72 @@ from public.pg_inventory_manual_adjust(
             log?.LogWarning(pex, "ManualAdjustAsync postgres exception occurred.");
             throw;
         }
-        catch (NpgsqlException ex) when (ex.InnerException is TimeoutException)
+    }
+
+    public static async Task<ActualStockSaveResponse> SaveActualStockAsync(
+        InventoryApiOptions options,
+        ActualStockSaveRequest req,
+        ILogger? log,
+        CancellationToken ct)
+    {
+        var connString = BuildConnectionString(options);
+
+        await using var conn = new NpgsqlConnection(connString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+select
+  ok, duplicated, snapshot_id, qty, version
+from public.pg_inventory_save_actual_stock(
+  p_request_id => @request_id,
+  p_base_date => @base_date,
+  p_wh_cd => @wh_cd,
+  p_item_code => @item_code,
+  p_actual_qty => @actual_qty,
+  p_worker => @worker,
+  p_expected_version => @expected_version,
+  p_note => @note,
+  p_client_id => @client_id
+);
+""";
+
+        await using var cmd = new NpgsqlCommand(sql, conn)
         {
-            throw new TimeoutException(
-                "DB manual-adjust timeout. connection or command exceeded configured timeout.",
-                ex);
+            CommandTimeout = options.DbCommandTimeoutSeconds
+        };
+
+        var baseDate = ParseBaseDate(req.BaseDate!);
+
+        cmd.Parameters.Add(new NpgsqlParameter("request_id", NpgsqlDbType.Text) { Value = req.RequestId! });
+        cmd.Parameters.Add(new NpgsqlParameter("base_date", NpgsqlDbType.Date) { Value = baseDate });
+        cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text) { Value = req.WhCd! });
+        cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text) { Value = req.ItemCode! });
+        cmd.Parameters.Add(new NpgsqlParameter("actual_qty", NpgsqlDbType.Numeric) { Value = req.ActualQty });
+        cmd.Parameters.Add(new NpgsqlParameter("worker", NpgsqlDbType.Text) { Value = req.Worker! });
+        cmd.Parameters.Add(new NpgsqlParameter("expected_version", NpgsqlDbType.Integer) { Value = (object?)req.ExpectedVersion ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)req.Note ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("client_id", NpgsqlDbType.Text) { Value = (object?)req.ClientId ?? DBNull.Value });
+
+        try
+        {
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+            if (!await reader.ReadAsync(ct))
+                throw new InvalidOperationException("pg_inventory_save_actual_stock returned no rows.");
+
+            return new ActualStockSaveResponse
+            {
+                Ok = reader.GetBoolean(0),
+                Duplicated = reader.GetBoolean(1),
+                SnapshotId = reader.IsDBNull(2) ? null : reader.GetString(2),
+                Qty = reader.IsDBNull(3) ? null : reader.GetDecimal(3),
+                Version = reader.IsDBNull(4) ? null : reader.GetInt32(4)
+            };
+        }
+        catch (PostgresException pex)
+        {
+            log?.LogWarning(pex, "SaveActualStockAsync postgres exception occurred.");
+            throw;
         }
     }
 
