@@ -7,6 +7,7 @@ namespace PaperGreen.Application.Inventory
         public string BaseDate { get; set; } = "";
         public string WhCd { get; set; } = "";
         public string ItemCode { get; set; } = "";
+        public string? ItemName { get; set; }
         public decimal ActualQty { get; set; }
         public string Worker { get; set; } = "";
 

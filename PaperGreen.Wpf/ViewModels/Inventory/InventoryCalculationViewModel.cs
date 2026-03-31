@@ -20,66 +20,84 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
     {
         private readonly IInventoryCentralRepository _centralRepository;
         private readonly InventoryCalculationAppService _calculationAppService;
+        private readonly InventoryWorkflowContext _context;
+
+        private bool _isLoading;
 
         public ObservableCollection<InventoryCalculationRow> Rows { get; } = new();
         public ObservableCollection<InventoryWarehouseOption> WarehouseOptions { get; } = new();
 
-        private DateTime? _baseDate = DateTime.Today;
         public DateTime? BaseDate
         {
-            get => _baseDate;
+            get => _context.BaseDate;
             set
             {
-                if (_baseDate?.Date == value?.Date) return;
-                _baseDate = value?.Date;
+                if (_context.BaseDate?.Date == value?.Date) return;
+                _context.BaseDate = value?.Date;
                 OnPropertyChanged();
             }
         }
 
-        private string _selectedWarehouseCode = "";
         public string SelectedWarehouseCode
         {
-            get => _selectedWarehouseCode;
+            get => _context.SelectedWarehouseCode;
             set
             {
-                if (_selectedWarehouseCode == value) return;
-                _selectedWarehouseCode = value;
+                var next = (value ?? string.Empty).Trim();
+                if (_context.SelectedWarehouseCode == next) return;
+                _context.SelectedWarehouseCode = next;
                 OnPropertyChanged();
             }
         }
 
-        private bool _isBusy;
-        public bool IsBusy
-        {
-            get => _isBusy;
-            set
-            {
-                if (_isBusy == value) return;
-                _isBusy = value;
-                OnPropertyChanged();
-            }
-        }
+        public bool IsBusy => _isLoading || _context.IsBusy;
 
-        private string _statusText = "재고계산 준비";
         public string StatusText
         {
-            get => _statusText;
+            get => _context.StatusText;
             set
             {
-                if (_statusText == value) return;
-                _statusText = value;
+                if (_context.StatusText == value) return;
+                _context.StatusText = value;
                 OnPropertyChanged();
             }
         }
 
         public InventoryCalculationViewModel(
             IInventoryCentralRepository centralRepository,
-            InventoryCalculationAppService calculationAppService)
+            InventoryCalculationAppService calculationAppService,
+            InventoryWorkflowContext context)
         {
             _centralRepository = centralRepository ?? throw new ArgumentNullException(nameof(centralRepository));
             _calculationAppService = calculationAppService ?? throw new ArgumentNullException(nameof(calculationAppService));
+            _context = context ?? throw new ArgumentNullException(nameof(context));
+
+            _context.PropertyChanged += OnWorkflowContextPropertyChanged;
 
             LoadWarehouseOptions();
+
+            _context.BaseDate ??= DateTime.Today;
+            if (string.IsNullOrWhiteSpace(_context.SelectedWarehouseCode))
+                _context.SelectedWarehouseCode = WarehouseOptions.FirstOrDefault()?.Code ?? "";
+        }
+
+        private void OnWorkflowContextPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(InventoryWorkflowContext.BaseDate):
+                    OnPropertyChanged(nameof(BaseDate));
+                    break;
+                case nameof(InventoryWorkflowContext.SelectedWarehouseCode):
+                    OnPropertyChanged(nameof(SelectedWarehouseCode));
+                    break;
+                case nameof(InventoryWorkflowContext.StatusText):
+                    OnPropertyChanged(nameof(StatusText));
+                    break;
+                case nameof(InventoryWorkflowContext.IsBusy):
+                    OnPropertyChanged(nameof(IsBusy));
+                    break;
+            }
         }
 
         private void LoadWarehouseOptions()
@@ -90,25 +108,24 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
             foreach (var option in InventoryWarehouseCatalogLoader.Load())
                 WarehouseOptions.Add(option);
-
-            SelectedWarehouseCode = WarehouseOptions.FirstOrDefault()?.Code ?? "";
         }
 
         public async Task LoadAsync(bool showErrorDialog, CancellationToken ct = default)
         {
-            if (IsBusy) return;
+            if (_isLoading || _context.IsBusy) return;
 
             var baseDate = (BaseDate ?? DateTime.Today).Date;
             var baseDateText = baseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var prevDateText = baseDate.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var whCd = string.IsNullOrWhiteSpace(SelectedWarehouseCode) ? null : SelectedWarehouseCode.Trim();
 
-            IsBusy = true;
+            _isLoading = true;
+            _context.IsBusy = true;
+            OnPropertyChanged(nameof(IsBusy));
             StatusText = $"재고계산 조회 중.. ({baseDateText})";
 
             try
             {
-                // 현재 날짜 / 전일 snapshot을 함께 조회하여 계산 대상 품목을 수집
                 var currentRows = await _centralRepository.QueryAsync(
                     dateFrom: baseDateText,
                     dateTo: baseDateText,
@@ -149,7 +166,6 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    // 전일 데이터가 없고 당일 실재고가 있으면 "최초 기준일 등록"으로 간주
                     var isInitialRegistration = !prevSet.Contains(itemCode) && currentSet.Contains(itemCode);
 
                     var dto = await _calculationAppService.GetDailyCalculationAsync(
@@ -229,7 +245,9 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             }
             finally
             {
-                IsBusy = false;
+                _isLoading = false;
+                _context.IsBusy = false;
+                OnPropertyChanged(nameof(IsBusy));
             }
         }
 

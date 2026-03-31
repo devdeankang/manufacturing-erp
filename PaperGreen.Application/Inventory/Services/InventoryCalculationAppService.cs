@@ -36,26 +36,35 @@ namespace PaperGreen.Application.Inventory.Services
             whCd = whCd.Trim();
             itemCode = itemCode.Trim();
 
-            var itemName = await _sourceRepository.GetItemNameAsync(itemCode, ct).ConfigureAwait(false)
-                           ?? itemCode;
+            var facts = await _sourceRepository.GetDailyFactsAsync(baseDate, whCd, itemCode, ct)
+                .ConfigureAwait(false);
+
+            var itemName = !string.IsNullOrWhiteSpace(facts.ItemName)
+                ? facts.ItemName!.Trim()
+                : await _sourceRepository.GetItemNameAsync(baseDate, whCd, itemCode, ct).ConfigureAwait(false)
+                    ?? itemCode;
 
             var openingStockQty = await _sourceRepository.GetOpeningStockQtyAsync(baseDate, whCd, itemCode, ct)
-                .ConfigureAwait(false) ?? 0m;
+                .ConfigureAwait(false);
+
+            if (!openingStockQty.HasValue && isInitialRegistration)
+            {
+                var closingBasisQty = facts.ActualStockQty ?? facts.CurrentSnapshotQty ?? 0m;
+                openingStockQty = closingBasisQty
+                                  + facts.ManualSalesDeductQty
+                                  - facts.ManualStockAdjustQty;
+            }
 
             var erpSalesQty = isInitialRegistration
                 ? 0m
                 : await _sourceRepository.GetErpSalesQtyAsync(baseDate, whCd, itemCode, ct).ConfigureAwait(false);
-
-            var facts = isInitialRegistration
-                ? new InventoryDailyFactsDto()
-                : await _sourceRepository.GetDailyFactsAsync(baseDate, whCd, itemCode, ct).ConfigureAwait(false);
 
             var input = new InventoryDailyCalculationInput(
                 baseDate: baseDate,
                 warehouseCode: whCd,
                 itemCode: itemCode,
                 itemName: itemName,
-                openingStockQty: openingStockQty,
+                openingStockQty: openingStockQty ?? 0m,
                 erpSalesQty: erpSalesQty,
                 manualSalesDeductQty: facts.ManualSalesDeductQty,
                 manualStockAdjustQty: facts.ManualStockAdjustQty,

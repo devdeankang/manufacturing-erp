@@ -29,11 +29,48 @@ namespace PaperGreen.Infrastructure.InventoryApi
             _api = api ?? throw new ArgumentNullException(nameof(api));
         }
 
-        public Task<string?> GetItemNameAsync(
+        public async Task<string?> GetItemNameAsync(
+            DateOnly baseDate,
+            string whCd,
             string itemCode,
             CancellationToken ct = default)
         {
-            return Task.FromResult<string?>(itemCode);
+            if (string.IsNullOrWhiteSpace(itemCode))
+                return null;
+
+            var normalizedWhCd = string.IsNullOrWhiteSpace(whCd) ? null : whCd.Trim();
+            var normalizedItemCode = itemCode.Trim();
+
+            var currentDate = baseDate.ToString("yyyy-MM-dd");
+            var currentRows = await _centralRepository.QueryAsync(
+                dateFrom: currentDate,
+                dateTo: currentDate,
+                whCd: normalizedWhCd,
+                itemCode: normalizedItemCode,
+                ct: ct).ConfigureAwait(false);
+
+            var currentItemName = currentRows
+                .FirstOrDefault(x => string.Equals(x.ItemCode, normalizedItemCode, StringComparison.OrdinalIgnoreCase))?
+                .ItemName;
+
+            if (!string.IsNullOrWhiteSpace(currentItemName))
+                return currentItemName!.Trim();
+
+            var previousDate = baseDate.AddDays(-1).ToString("yyyy-MM-dd");
+            var previousRows = await _centralRepository.QueryAsync(
+                dateFrom: previousDate,
+                dateTo: previousDate,
+                whCd: normalizedWhCd,
+                itemCode: normalizedItemCode,
+                ct: ct).ConfigureAwait(false);
+
+            var previousItemName = previousRows
+                .FirstOrDefault(x => string.Equals(x.ItemCode, normalizedItemCode, StringComparison.OrdinalIgnoreCase))?
+                .ItemName;
+
+            return string.IsNullOrWhiteSpace(previousItemName)
+                ? null
+                : previousItemName.Trim();
         }
 
         public async Task<decimal?> GetOpeningStockQtyAsync(
@@ -57,23 +94,32 @@ namespace PaperGreen.Infrastructure.InventoryApi
             return row?.Qty;
         }
 
-        public Task<decimal> GetErpSalesQtyAsync(
+        public async Task<decimal> GetErpSalesQtyAsync(
             DateOnly baseDate,
             string whCd,
             string itemCode,
             CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(whCd))
-                return Task.FromResult(0m);
+                return 0m;
 
             if (string.IsNullOrWhiteSpace(itemCode))
-                return Task.FromResult(0m);
+                return 0m;
 
-            _ = ResolveSalesDate(baseDate);
+            var salesDate = ResolveSalesDate(baseDate);
 
-            // TODO:
-            // 추후 sales_daily 저장소 또는 E-Count 판매동기화 데이터와 연결
-            return Task.FromResult(0m);
+            try
+            {
+                return await _salesCentralRepository.GetQtyAsync(
+                    salesDate: salesDate,
+                    whCd: whCd.Trim(),
+                    itemCode: itemCode.Trim(),
+                    ct: ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                return 0m;
+            }
         }
 
         public async Task<InventoryDailyFactsDto> GetDailyFactsAsync(
