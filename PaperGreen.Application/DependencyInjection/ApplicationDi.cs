@@ -1,6 +1,7 @@
 ﻿#nullable enable
 using Microsoft.Extensions.DependencyInjection;
 using PaperGreen.Application.CommonFiles.Services;
+using PaperGreen.Application.Inventory.Import;
 using PaperGreen.Application.Inventory.Services;
 using PaperGreen.Application.Sales.Import;
 using PaperGreen.Application.Sales.Services;
@@ -20,10 +21,11 @@ namespace PaperGreen.Application.DependencyInjection
 
             services.AddSingleton<CommonFileImportService>();
             services.AddSingleton<CommonFileExportService>();
-            
+
             services.AddSingleton<FileModuleSmokeTestService>();
             services.AddSingleton<SalesDailyImportRowParser>();
-            
+            services.AddSingleton<OpeningStockImportRowParser>();
+
             return services;
         }
     }

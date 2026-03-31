@@ -21,6 +21,7 @@ public sealed class InventorySnapshotRow
     public string BaseDate { get; set; } = "";
     public string WhCd { get; set; } = "";
     public string ItemCode { get; set; } = "";
+    public string? ItemName { get; set; }
     public decimal Qty { get; set; }
     public int Version { get; set; }
 
@@ -38,6 +39,7 @@ public sealed class ManualAdjustRequest
     public string? BaseDate { get; set; }
     public string? WhCd { get; set; }
     public string? ItemCode { get; set; }
+    public string? ItemName { get; set; }
     public decimal DeltaQty { get; set; }
     public string? Worker { get; set; }
     public int? ExpectedVersion { get; set; }
@@ -62,6 +64,7 @@ public sealed class ActualStockSaveRequest
     public string? BaseDate { get; set; }
     public string? WhCd { get; set; }
     public string? ItemCode { get; set; }
+    public string? ItemName { get; set; }
     public decimal ActualQty { get; set; }
     public string? Worker { get; set; }
     public int? ExpectedVersion { get; set; }
@@ -87,6 +90,8 @@ public sealed class InventoryCalculationSourceRequest
 
 public sealed class InventoryCalculationSourceResponse
 {
+    public string? ItemName { get; set; }
+    public decimal? CurrentSnapshotQty { get; set; }
     public decimal ManualSalesDeductQty { get; set; }
     public decimal ManualStockAdjustQty { get; set; }
     public decimal? ActualStockQty { get; set; }

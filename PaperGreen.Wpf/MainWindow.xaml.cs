@@ -1,8 +1,10 @@
 ﻿#nullable enable
 using PaperGreen.Wpf.ViewModels.Inventory;
 using PaperGreen.Wpf.Views.Pages;
+using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -51,17 +53,22 @@ namespace PaperGreen.Wpf
         }
 
         private readonly InventoryMainViewModel _inventoryVm;
+        private readonly InventoryManualInputViewModel _inventoryManualVm;
         private readonly InventoryCalculationViewModel _inventoryCalculationVm;
 
         public MainWindow(
             InventoryMainViewModel inventoryVm,
+            InventoryManualInputViewModel inventoryManualVm,
             InventoryCalculationViewModel inventoryCalculationVm)
         {
             InitializeComponent();
             DataContext = this;
 
-            _inventoryVm = inventoryVm;
-            _inventoryCalculationVm = inventoryCalculationVm;
+            _inventoryVm = inventoryVm ?? throw new ArgumentNullException(nameof(inventoryVm));
+            _inventoryManualVm = inventoryManualVm ?? throw new ArgumentNullException(nameof(inventoryManualVm));
+            _inventoryCalculationVm = inventoryCalculationVm ?? throw new ArgumentNullException(nameof(inventoryCalculationVm));
+
+            _inventoryManualVm.SaveCompleted += OnManualSaveCompleted;
 
             NavigateAndSelect("inventory/table");
 
@@ -72,6 +79,23 @@ namespace PaperGreen.Wpf
         public event PropertyChangedEventHandler? PropertyChanged;
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+             
+        private async void OnManualSaveCompleted(object? sender, EventArgs e)
+        {
+            try
+            {
+                await _inventoryVm.ReloadBaseDateAsync(showErrorDialog: false);
+                await _inventoryCalculationVm.LoadAsync(showErrorDialog: false);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    ex.ToString(),
+                    "자동 갱신 실패",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
 
         private void HamburgerButton_Click(object sender, RoutedEventArgs e)
         {
@@ -150,7 +174,7 @@ namespace PaperGreen.Wpf
 
                 case "inventory/manual":
                     CurrentBreadcrumbText = "재고관리 > 수기입력";
-                    MainFrame.Navigate(new InventoryManualInputPage(_inventoryVm));
+                    MainFrame.Navigate(new InventoryManualInputPage(_inventoryManualVm));
                     break;
 
                 case "inventory/calculation":

@@ -88,6 +88,7 @@ public partial class App : System.Windows.Application
 
                 services.AddSingleton<IECountSessionService, ECountSessionService>();
                 services.AddSingleton<IInventoryErpProvider, ECountInventoryErpProvider>();
+
                 services.AddPaperGreenApplication();
                 services.AddPaperGreenInMemoryPersistence();
 
@@ -125,12 +126,17 @@ public partial class App : System.Windows.Application
                     var opt = sp.GetRequiredService<InventoryApiOptions>();
                     http.Timeout = TimeSpan.FromSeconds(opt.TimeoutSeconds);
                 });
+
                 services.AddSingleton<IInventoryCentralRepository, InventoryCentralRepository>();
                 services.AddSingleton<IInventoryCalculationSourceRepository, InventoryCalculationSourceRepository>();
-                services.AddSingleton<InventoryMainViewModel>();
-                services.AddSingleton<InventoryCalculationViewModel>();
                 services.AddSingleton<ISalesCentralRepository, SalesCentralRepository>();
                 //services.AddSingleton<ISalesErpProvider, ECountSalesErpProvider>();
+
+                services.AddSingleton<InventoryWorkflowContext>();
+                services.AddSingleton<InventoryMainViewModel>();
+                services.AddSingleton<InventoryManualInputViewModel>();
+                services.AddSingleton<InventoryCalculationViewModel>();
+
                 services.AddTransient<MainWindow>();
             })
             .Build();

@@ -3,7 +3,6 @@ using PaperGreen.Application.Inventory;
 using PaperGreen.Infrastructure.InventoryApi;
 using PaperGreen.Wpf.Services;
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -18,29 +17,22 @@ using WpfApplication = System.Windows.Application;
 
 namespace PaperGreen.Wpf.ViewModels.Inventory
 {
-    public enum ManualInputMode
-    {
-        SaleDeduct = 0,
-        AddStockAdjust = 1
-    }
-
     public class InventoryMainViewModel : INotifyPropertyChanged
     {
         private bool _isInitializing;
         private bool _isReloading;
-        private bool _isSubmitting;
 
         private readonly IInventoryCentralRepository _central;
+        private readonly InventoryWorkflowContext _context;
 
         public ObservableCollection<InventoryRow> Rows { get; } = new();
-        public ObservableCollection<InventoryRow> ManualRows { get; } = new();
         public ObservableCollection<string> ItemOptions { get; } = new();
         public ObservableCollection<InventoryWarehouseOption> WarehouseOptions { get; } = new();
         public ObservableCollection<InventoryEditLog> EditLogs { get; } = new();
 
         public ICollectionView RowsView { get; private set; } = null!;
 
-        private bool _isAllDates = false;
+        private bool _isAllDates;
         public bool IsAllDates
         {
             get => _isAllDates;
@@ -52,26 +44,27 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             }
         }
 
-        private DateTime? _dateFrom = DateTime.Today;
         public DateTime? DateFrom
         {
-            get => _dateFrom;
+            get => _context.DateFrom;
             set
             {
-                if (_dateFrom?.Date == value?.Date) return;
-                _dateFrom = value?.Date;
+                if (_context.DateFrom?.Date == value?.Date) return;
+
+                _context.DateFrom = value?.Date;
+                _context.BaseDate = value?.Date;
                 OnPropertyChanged();
             }
         }
 
-        private DateTime? _dateTo = DateTime.Today;
         public DateTime? DateTo
         {
-            get => _dateTo;
+            get => _context.DateTo;
             set
             {
-                if (_dateTo?.Date == value?.Date) return;
-                _dateTo = value?.Date;
+                if (_context.DateTo?.Date == value?.Date) return;
+
+                _context.DateTo = value?.Date;
                 OnPropertyChanged();
             }
         }
@@ -91,16 +84,15 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             }
         }
 
-        public bool IsBusy => _isReloading || _isSubmitting;
+        public bool IsBusy => _isReloading || _context.IsBusy;
 
-        private string _statusText = "";
         public string StatusText
         {
-            get => _statusText;
+            get => _context.StatusText;
             set
             {
-                if (_statusText == value) return;
-                _statusText = value;
+                if (_context.StatusText == value) return;
+                _context.StatusText = value;
                 OnPropertyChanged();
             }
         }
@@ -121,39 +113,48 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
         public string ZoomText => $"{(int)(Zoom * 100)}%";
 
-        public string ClientId { get; private set; } =
-            (Environment.GetEnvironmentVariable("PG_CLIENT_ID") ?? "").Trim();
-
-        public string WorkerName { get; set; } =
-            (Environment.GetEnvironmentVariable("PG_WORKER") ?? "").Trim();
-
-        private ManualInputMode _manualMode = ManualInputMode.SaleDeduct;
-        public ManualInputMode ManualMode
+        public string ClientId
         {
-            get => _manualMode;
-            set
+            get => _context.ClientId;
+            private set
             {
-                if (_manualMode == value) return;
-                _manualMode = value;
+                if (_context.ClientId == value) return;
+                _context.ClientId = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(ManualModeText));
             }
         }
 
-        public string ManualModeText =>
-            ManualMode == ManualInputMode.SaleDeduct
-                ? "미등록 판매 차감 (저장 시 음수 반영)"
-                : "수기 재고 증감 (입력값이 현재 재고에 가감됨)";
+        public string WorkerName
+        {
+            get => _context.WorkerName;
+            set
+            {
+                if (_context.WorkerName == value) return;
+                _context.WorkerName = value;
+                OnPropertyChanged();
+            }
+        }
 
-        public InventoryMainViewModel(IInventoryCentralRepository central)
+        public InventoryMainViewModel(
+            IInventoryCentralRepository central,
+            InventoryWorkflowContext context)
         {
             _central = central ?? throw new ArgumentNullException(nameof(central));
+            _context = context ?? throw new ArgumentNullException(nameof(context));
 
-            if (string.IsNullOrWhiteSpace(ClientId))
-                ClientId = Environment.MachineName;
+            _context.PropertyChanged += OnWorkflowContextPropertyChanged;
 
-            if (string.IsNullOrWhiteSpace(WorkerName))
-                WorkerName = Environment.UserName;
+            if (string.IsNullOrWhiteSpace(_context.ClientId))
+                _context.ClientId = (Environment.GetEnvironmentVariable("PG_CLIENT_ID") ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(_context.ClientId))
+                _context.ClientId = Environment.MachineName;
+
+            if (string.IsNullOrWhiteSpace(_context.WorkerName))
+                _context.WorkerName = (Environment.GetEnvironmentVariable("PG_WORKER") ?? "").Trim();
+
+            if (string.IsNullOrWhiteSpace(_context.WorkerName))
+                _context.WorkerName = Environment.UserName;
 
             _isInitializing = true;
 
@@ -164,8 +165,10 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             LoadWarehouseOptions();
 
             _isAllDates = false;
-            _dateFrom = DateTime.Today;
-            _dateTo = DateTime.Today;
+
+            _context.DateFrom ??= DateTime.Today;
+            _context.DateTo ??= DateTime.Today;
+            _context.BaseDate ??= _context.DateFrom ?? DateTime.Today;
 
             RowsView = CollectionViewSource.GetDefaultView(Rows);
 
@@ -173,6 +176,31 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
             ApplyFilter();
             StatusText = "초기화 완료";
+        }
+
+        private void OnWorkflowContextPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(InventoryWorkflowContext.DateFrom):
+                    OnPropertyChanged(nameof(DateFrom));
+                    break;
+                case nameof(InventoryWorkflowContext.DateTo):
+                    OnPropertyChanged(nameof(DateTo));
+                    break;
+                case nameof(InventoryWorkflowContext.StatusText):
+                    OnPropertyChanged(nameof(StatusText));
+                    break;
+                case nameof(InventoryWorkflowContext.IsBusy):
+                    OnPropertyChanged(nameof(IsBusy));
+                    break;
+                case nameof(InventoryWorkflowContext.WorkerName):
+                    OnPropertyChanged(nameof(WorkerName));
+                    break;
+                case nameof(InventoryWorkflowContext.ClientId):
+                    OnPropertyChanged(nameof(ClientId));
+                    break;
+            }
         }
 
         public void LoadWarehouseOptions()
@@ -183,6 +211,9 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
             foreach (var option in InventoryWarehouseCatalogLoader.Load())
                 WarehouseOptions.Add(option);
+
+            if (string.IsNullOrWhiteSpace(_context.SelectedWarehouseCode))
+                _context.SelectedWarehouseCode = WarehouseOptions.FirstOrDefault()?.Code ?? "";
 
             OnPropertyChanged(nameof(WarehouseOptions));
         }
@@ -204,16 +235,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             {
                 if (_isReloading == value) return;
                 _isReloading = value;
-                RefreshBusyState();
-            }).ConfigureAwait(false);
-        }
-
-        private async Task SetSubmittingAsync(bool value)
-        {
-            await RunOnUiAsync(() =>
-            {
-                if (_isSubmitting == value) return;
-                _isSubmitting = value;
+                _context.IsBusy = value;
                 RefreshBusyState();
             }).ConfigureAwait(false);
         }
@@ -225,7 +247,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
 
         public async Task ReloadBaseDateAsync(bool showErrorDialog, CancellationToken ct = default)
         {
-            if (_isReloading) return;
+            if (_isReloading || _context.IsBusy) return;
 
             var fromDt = (DateFrom ?? DateTime.Today).Date;
             var toDt = (DateTo ?? fromDt).Date;
@@ -269,7 +291,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                     {
                         var mapped = MapSnapshotToRow(r, i++);
                         Rows.Add(mapped);
-                        AddItemOptionIfMissing(mapped.ItemCode);
+                        AddItemOptionIfMissing(!string.IsNullOrWhiteSpace(mapped.ItemName) ? mapped.ItemName : mapped.ItemCode);
                     }
 
                     ApplyFilter();
@@ -333,7 +355,7 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
                 Date = ToRowDateString(dt),
                 WarehouseCode = dto.WhCd ?? "",
                 ItemCode = dto.ItemCode ?? "",
-                ItemName = dto.ItemCode ?? "",// TODO: 현재 API 응답에 ItemName이 없어 임시로 ItemCode를 표시함.추후 품목마스터 또는 계산 조회 DTO에 ItemName을 포함시켜 교체해야함.
+                ItemName = string.IsNullOrWhiteSpace(dto.ItemName) ? (dto.ItemCode ?? "") : dto.ItemName.Trim(),
                 Qty = dto.Qty,
                 Note = dto.Remark ?? "",
                 IsManual = isManual,
@@ -346,227 +368,9 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             };
         }
 
-        public void AddEmptyManualRow()
-        {
-            var defaultWarehouseCode = WarehouseOptions.FirstOrDefault()?.Code ?? "";
-
-            ManualRows.Add(new InventoryRow
-            {
-                IsSelected = false,
-                IsManual = true,
-                Date = ToRowDateString((DateFrom ?? DateTime.Today).Date),
-                WarehouseCode = defaultWarehouseCode,
-                ItemName = "",
-                ItemCode = "",
-                Qty = 0,
-                Note = "",
-                RequestId = Guid.NewGuid().ToString("N")
-            });
-        }
-
-        public void RemoveSelectedManualRows()
-        {
-            var selected = ManualRows.Where(x => x.IsSelected).ToList();
-            if (selected.Count == 0) return;
-
-            foreach (var row in selected)
-                ManualRows.Remove(row);
-        }
-
-        public void ClearManualRows()
-        {
-            ManualRows.Clear();
-        }
-
-        public int CountManualConflictRows()
-        {
-            return ManualRows.Count(x => x.HasConflict);
-        }
-
-        public void ClearConflictRows()
-        {
-            foreach (var row in ManualRows.Where(x => x.HasConflict))
-                row.ClearConflict();
-        }
-
-        public void ApplyServerQtyToConflictRows()
-        {
-            foreach (var row in ManualRows.Where(x => x.HasConflict && x.ServerQty.HasValue))
-            {
-                row.Qty = Math.Abs(row.ServerQty.Value);
-                row.ExpectedVersion = row.ServerVersion;
-                row.ClearConflict();
-            }
-        }
-
-        public Task SubmitManualRowsAsync(CancellationToken ct = default)
-        {
-            var snapshot = ManualRows.ToArray();
-            return SubmitManualRowsCoreAsync(snapshot, ct);
-        }
-
-        public Task RetryConflictRowsAsync(CancellationToken ct = default)
-        {
-            var snapshot = ManualRows.Where(x => x.HasConflict).ToArray();
-            return SubmitManualRowsCoreAsync(snapshot, ct);
-        }
-
-        private async Task SubmitManualRowsCoreAsync(InventoryRow[] snapshot, CancellationToken ct)
-        {
-            if (_isSubmitting || _isReloading) return;
-
-            if (snapshot.Length == 0)
-            {
-                MessageBox.Show("처리할 수기입력 행이 없습니다.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var baseDt = (DateFrom ?? DateTime.Today).Date;
-            var baseDate = ToBaseDateString(baseDt);
-
-            NormalizeManualRows(snapshot);
-            ClearManualConflicts(snapshot);
-
-            var validationError = ValidateManualRows(snapshot);
-            if (!string.IsNullOrWhiteSpace(validationError))
-            {
-                MessageBox.Show(validationError, "입력 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            await SetSubmittingAsync(true).ConfigureAwait(false);
-            await RunOnUiAsync(() => StatusText = "수기입력 저장 중..").ConfigureAwait(false);
-
-            try
-            {
-                var successCount = 0;
-                var duplicateCount = 0;
-                var conflictCount = 0;
-                var failedCount = 0;
-
-                foreach (var row in snapshot)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var deltaQty = ManualMode == ManualInputMode.AddStockAdjust
-                        ? row.Qty
-                        : -Math.Abs(row.Qty);
-
-                    var command = new ManualAdjustCommandDto
-                    {
-                        BaseDate = baseDate,
-                        WhCd = row.WarehouseCode,
-                        ItemCode = row.ItemCode,
-                        DeltaQty = deltaQty,
-                        Worker = WorkerName,
-                        ExpectedVersion = row.ExpectedVersion ?? row.Version,
-                        Reason = ManualMode == ManualInputMode.AddStockAdjust ? "WPF_STOCK_DELTA_ADJUST" : "WPF_SALE_DEDUCT",
-                        Note = string.IsNullOrWhiteSpace(row.Note) ? null : row.Note.Trim(),
-                        ClientId = ClientId,
-                        RequestId = string.IsNullOrWhiteSpace(row.RequestId)
-                            ? Guid.NewGuid().ToString("N")
-                            : row.RequestId
-                    };
-
-                    try
-                    {
-                        var result = await _central.ManualAdjustAsync(command, ct).ConfigureAwait(false);
-
-                        if (result.Duplicated)
-                        {
-                            duplicateCount++;
-                            ApplyManualAdjustSuccess(row, result);
-                            continue;
-                        }
-
-                        successCount++;
-                        ApplyManualAdjustSuccess(row, result);
-                    }
-                    catch (InventoryApiConflictException cex)
-                    {
-                        conflictCount++;
-                        MarkConflict(row, cex, "버전 충돌");
-                    }
-                    catch (Exception ex)
-                    {
-                        failedCount++;
-                        row.SetConflict(ex.Message, null, null);
-                    }
-                }
-
-                var needReload = successCount > 0 || duplicateCount > 0;
-                if (needReload)
-                {
-                    await ReloadBaseDateAsync(showErrorDialog: true, ct: ct).ConfigureAwait(false);
-                }
-
-                await RunOnUiAsync(() =>
-                {
-                    StatusText = $"수기입력 처리 완료 (성공 {successCount}, 중복 {duplicateCount}, 충돌 {conflictCount}, 실패 {failedCount})";
-
-                    MessageBox.Show(
-                        $"성공: {successCount}\n중복: {duplicateCount}\n충돌: {conflictCount}\n실패: {failedCount}",
-                        "수기입력 결과",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                }).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                await RunOnUiAsync(() =>
-                {
-                    StatusText = "수기입력 취소됨";
-                }).ConfigureAwait(false);
-            }
-            finally
-            {
-                await SetSubmittingAsync(false).ConfigureAwait(false);
-            }
-        }
-
-        private void NormalizeManualRows(IEnumerable<InventoryRow> rows)
-        {
-            foreach (var row in rows)
-            {
-                row.ItemCode = (row.ItemCode ?? string.Empty).Trim();
-                row.ItemName = (row.ItemName ?? string.Empty).Trim();
-                row.WarehouseCode = (row.WarehouseCode ?? string.Empty).Trim();
-                row.Note = (row.Note ?? string.Empty).Trim();
-                row.RequestId = string.IsNullOrWhiteSpace(row.RequestId)
-                    ? Guid.NewGuid().ToString("N")
-                    : row.RequestId!.Trim();
-            }
-        }
-
-        private static void ClearManualConflicts(IEnumerable<InventoryRow> rows)
-        {
-            foreach (var row in rows)
-                row.ClearConflict();
-        }
-
-        private string? ValidateManualRows(IEnumerable<InventoryRow> rows)
-        {
-            var list = rows.ToList();
-            if (list.Count == 0) return null;
-
-            foreach (var row in list)
-            {
-                if (string.IsNullOrWhiteSpace(row.WarehouseCode))
-                    return "창고코드는 필수입니다.";
-
-                if (string.IsNullOrWhiteSpace(row.ItemCode))
-                    return "품목코드는 필수입니다.";
-
-                if (row.Qty < 0)
-                    return "수량은 0 이상으로 입력해주세요.";
-            }
-
-            return null;
-        }
-
         public async Task RunErpSyncAsync(CancellationToken ct = default)
         {
-            if (_isReloading || _isSubmitting) return;
+            if (_isReloading || _context.IsBusy) return;
 
             await SetReloadingAsync(true).ConfigureAwait(false);
             await RunOnUiAsync(() => StatusText = "E-count 동기화는 아직 연결 전입니다.").ConfigureAwait(false);
@@ -588,39 +392,6 @@ namespace PaperGreen.Wpf.ViewModels.Inventory
             {
                 await SetReloadingAsync(false).ConfigureAwait(false);
             }
-        }
-
-        private static void ApplyManualAdjustSuccess(InventoryRow row, ManualAdjustResultDto result)
-        {
-            row.ClearConflict();
-            row.SnapshotId = result.SnapshotId ?? row.SnapshotId;
-            row.Version = result.Version ?? row.Version;
-            row.ExpectedVersion = result.Version ?? row.ExpectedVersion;
-        }
-
-        private static void MarkConflict(InventoryRow row, InventoryApiConflictException ex, string fallbackMessage)
-        {
-            var current = ex.Current;
-
-            row.SetConflict(fallbackMessage, current?.Qty, current?.Version);
-
-            if (current != null)
-            {
-                row.Version = current.Version;
-                row.ExpectedVersion = current.Version;
-            }
-        }
-
-        private async Task<InventorySnapshotDto?> GetCurrentSnapshotAsync(string baseDate, string whCd, string itemCode, CancellationToken ct)
-        {
-            var rows = await _central.QueryAsync(
-                baseDate,
-                baseDate,
-                whCd: string.IsNullOrWhiteSpace(whCd) ? null : whCd,
-                itemCode: itemCode,
-                ct: ct).ConfigureAwait(false);
-
-            return rows.FirstOrDefault();
         }
 
         public void ApplyFilter()

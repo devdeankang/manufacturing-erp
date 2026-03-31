@@ -178,6 +178,7 @@ app.MapPost("/inventory/manual-adjust", async (ManualAdjustRequest req, ILoggerF
     req.WhCd = req.WhCd.Trim();
     req.ItemCode = req.ItemCode.Trim();
     req.Worker = req.Worker.Trim();
+    req.ItemName = string.IsNullOrWhiteSpace(req.ItemName) ? null : req.ItemName.Trim();
     req.ClientId = string.IsNullOrWhiteSpace(req.ClientId) ? null : req.ClientId.Trim();
     req.Reason = string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason.Trim();
     req.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
@@ -224,6 +225,7 @@ app.MapPost("/inventory/actual-stock/save", async (ActualStockSaveRequest req, I
     req.WhCd = req.WhCd.Trim();
     req.ItemCode = req.ItemCode.Trim();
     req.Worker = req.Worker.Trim();
+    req.ItemName = string.IsNullOrWhiteSpace(req.ItemName) ? null : req.ItemName.Trim();
     req.ClientId = string.IsNullOrWhiteSpace(req.ClientId) ? null : req.ClientId.Trim();
     req.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
 

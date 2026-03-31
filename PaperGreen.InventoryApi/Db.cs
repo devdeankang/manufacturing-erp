@@ -67,8 +67,9 @@ public static class Db
                     BaseDate = ReadBaseDate(reader, 0),
                     WhCd = reader.GetString(1),
                     ItemCode = reader.GetString(2),
-                    Qty = reader.GetDecimal(3),
-                    Version = reader.GetInt32(4),
+                    ItemName = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    Qty = reader.GetDecimal(4),
+                    Version = reader.GetInt32(5),
                     SnapshotId = null,
                     IsManual = null,
                     Source = null,
@@ -109,8 +110,10 @@ public static class Db
 
         const string sql = """
 select
-  coalesce(sum(case when adjustment_type = 'ManualSaleDeduct' then abs(delta_qty) else 0 end), 0) as manual_sales_deduct_qty,
-  coalesce(sum(case when adjustment_type = 'ManualStockAdjust' then delta_qty else 0 end), 0) as manual_stock_adjust_qty,
+  s.item_name,
+  s.qty as current_snapshot_qty,
+  coalesce(sum(case when m.adjustment_type = 'ManualSaleDeduct' then abs(m.delta_qty) else 0 end), 0) as manual_sales_deduct_qty,
+  coalesce(sum(case when m.adjustment_type = 'ManualStockAdjust' then m.delta_qty else 0 end), 0) as manual_stock_adjust_qty,
   (
     select a.actual_qty
       from public.actual_inventory_entry a
@@ -120,10 +123,15 @@ select
      order by a.created_at desc, a.id desc
      limit 1
   ) as actual_stock_qty
-from public.manual_inventory_adjustment m
-where m.base_date = @base_date
-  and m.wh_cd = @wh_cd
-  and m.item_code = @item_code;
+from public.inventory_snapshot s
+left join public.manual_inventory_adjustment m
+  on m.base_date = s.base_date
+ and m.wh_cd = s.wh_cd
+ and m.item_code = s.item_code
+where s.base_date = @base_date
+  and s.wh_cd = @wh_cd
+  and s.item_code = @item_code
+group by s.item_name, s.qty;
 """;
 
         await using var cmd = new NpgsqlCommand(sql, conn)
@@ -142,9 +150,11 @@ where m.base_date = @base_date
 
         return new InventoryCalculationSourceResponse
         {
-            ManualSalesDeductQty = reader.IsDBNull(0) ? 0m : reader.GetDecimal(0),
-            ManualStockAdjustQty = reader.IsDBNull(1) ? 0m : reader.GetDecimal(1),
-            ActualStockQty = reader.IsDBNull(2) ? null : reader.GetDecimal(2)
+            ItemName = reader.IsDBNull(0) ? null : reader.GetString(0),
+            CurrentSnapshotQty = reader.IsDBNull(1) ? null : reader.GetDecimal(1),
+            ManualSalesDeductQty = reader.IsDBNull(2) ? 0m : reader.GetDecimal(2),
+            ManualStockAdjustQty = reader.IsDBNull(3) ? 0m : reader.GetDecimal(3),
+            ActualStockQty = reader.IsDBNull(4) ? null : reader.GetDecimal(4)
         };
     }
 
@@ -167,6 +177,7 @@ from public.pg_inventory_manual_adjust(
   p_base_date => @base_date,
   p_wh_cd => @wh_cd,
   p_item_code => @item_code,
+  p_item_name => @item_name,
   p_delta_qty => @delta_qty,
   p_worker => @worker,
   p_expected_version => @expected_version,
@@ -188,6 +199,7 @@ from public.pg_inventory_manual_adjust(
         cmd.Parameters.Add(new NpgsqlParameter("base_date", NpgsqlDbType.Date) { Value = baseDate });
         cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text) { Value = req.WhCd! });
         cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text) { Value = req.ItemCode! });
+        cmd.Parameters.Add(new NpgsqlParameter("item_name", NpgsqlDbType.Text) { Value = (object?)req.ItemName ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("delta_qty", NpgsqlDbType.Numeric) { Value = req.DeltaQty });
         cmd.Parameters.Add(new NpgsqlParameter("worker", NpgsqlDbType.Text) { Value = req.Worker! });
         cmd.Parameters.Add(new NpgsqlParameter("expected_version", NpgsqlDbType.Integer) { Value = (object?)req.ExpectedVersion ?? DBNull.Value });
@@ -238,6 +250,7 @@ from public.pg_inventory_save_actual_stock(
   p_base_date => @base_date,
   p_wh_cd => @wh_cd,
   p_item_code => @item_code,
+  p_item_name => @item_name,
   p_actual_qty => @actual_qty,
   p_worker => @worker,
   p_expected_version => @expected_version,
@@ -257,6 +270,7 @@ from public.pg_inventory_save_actual_stock(
         cmd.Parameters.Add(new NpgsqlParameter("base_date", NpgsqlDbType.Date) { Value = baseDate });
         cmd.Parameters.Add(new NpgsqlParameter("wh_cd", NpgsqlDbType.Text) { Value = req.WhCd! });
         cmd.Parameters.Add(new NpgsqlParameter("item_code", NpgsqlDbType.Text) { Value = req.ItemCode! });
+        cmd.Parameters.Add(new NpgsqlParameter("item_name", NpgsqlDbType.Text) { Value = (object?)req.ItemName ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("actual_qty", NpgsqlDbType.Numeric) { Value = req.ActualQty });
         cmd.Parameters.Add(new NpgsqlParameter("worker", NpgsqlDbType.Text) { Value = req.Worker! });
         cmd.Parameters.Add(new NpgsqlParameter("expected_version", NpgsqlDbType.Integer) { Value = (object?)req.ExpectedVersion ?? DBNull.Value });
@@ -312,6 +326,7 @@ from public.pg_inventory_save_actual_stock(
                     : "",
                 WhCd = root.TryGetProperty("wh_cd", out var wh) ? wh.GetString() ?? "" : "",
                 ItemCode = root.TryGetProperty("item_code", out var it) ? it.GetString() ?? "" : "",
+                ItemName = root.TryGetProperty("item_name", out var nm) ? nm.GetString() : null,
                 Qty = root.TryGetProperty("qty", out var q) ? q.GetDecimal() : 0m,
                 Version = root.TryGetProperty("version", out var v) ? v.GetInt32() : 0
             };
@@ -332,6 +347,7 @@ select
   base_date,
   wh_cd,
   item_code,
+  item_name,
   qty,
   version
 from public.inventory_snapshot

@@ -8,6 +8,8 @@ namespace PaperGreen.Application.Inventory
     public interface IInventoryCalculationSourceRepository
     {
         Task<string?> GetItemNameAsync(
+            DateOnly baseDate,
+            string whCd,
             string itemCode,
             CancellationToken ct = default);
 

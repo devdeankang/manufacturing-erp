@@ -10,30 +10,6 @@ namespace PaperGreen.Domain.Inventory.Calculations
             if (input is null)
                 throw new ArgumentNullException(nameof(input));
 
-            if (input.IsInitialRegistration)
-            {
-                var actual = input.ActualStockQty ?? input.OpeningStockQty;
-
-                return new InventoryDailyCalculationResult(
-                    baseDate: input.BaseDate,
-                    warehouseCode: input.WarehouseCode,
-                    itemCode: input.ItemCode,
-                    itemName: input.ItemName,
-                    openingStockQty: input.OpeningStockQty,
-                    erpSalesQty: 0m,
-                    manualSalesDeductQty: 0m,
-                    manualStockAdjustQty: 0m,
-                    totalSalesDeductQty: 0m,
-                    expectedStockQty: input.OpeningStockQty,
-                    actualStockQty: actual,
-                    stockDifferenceQty: 0m,
-                    estimatedProductionQty: 0m,
-                    closingStockQty: actual,
-                    isInitialRegistration: true,
-                    hasWarning: false,
-                    warningMessage: null);
-            }
-
             var totalSalesDeductQty = input.ErpSalesQty + input.ManualSalesDeductQty;
             var expectedStockQty = input.OpeningStockQty
                                    - totalSalesDeductQty
@@ -78,7 +54,7 @@ namespace PaperGreen.Domain.Inventory.Calculations
                 stockDifferenceQty: stockDifferenceQty,
                 estimatedProductionQty: estimatedProductionQty,
                 closingStockQty: closingStockQty,
-                isInitialRegistration: false,
+                isInitialRegistration: input.IsInitialRegistration,
                 hasWarning: hasWarning,
                 warningMessage: warningMessage);
         }
